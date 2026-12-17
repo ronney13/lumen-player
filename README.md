@@ -12,12 +12,15 @@ O Lumen foi feito para ser bonito, leve de usar e direto ao ponto: você adicion
 
 ## Recursos
 
+- **Abas no app**: **Biblioteca** (fila com filtros Todas / Curtidas / Recentes), **Playlists** e **Online** (rádios).
+- **Playlists**: crie playlists, adicione a fila atual, toque a playlist inteira ou uma faixa e remova músicas.
+- **Curtidas**: coração em cada música; a aba Curtidas mostra só o que você favoritou.
 - **Reprodução local**: MP3, FLAC, WAV, OGG/Opus, M4A/AAC, WebM/WMA/AIFF/APE e outros formatos suportados pelo motor de áudio.
 - **Fila de reprodução**: adicionar arquivos ou pastas, arrastar e soltar, busca por título/artista/álbum, remover/limpar.
 - **Capas e metadados**: título, artista, álbum, duração e capa embutida.
 - **Controles**: play/pause, anterior/próxima, barra de progresso, volume/mudo, aleatório e repetição.
 - **Equalizador automático por gênero**: detecta o gênero da música e aplica o preset em tempo real (Pop, Rock, MPB, Samba/Pagode, Sertanejo/Forró, Funk, Eletrônica/Dance, Hip Hop/Rap, Jazz/Lo‑Fi, Clássica, Gospel, Reggae, Metal, Voz/Notícias) + modo manual.
-- **Rádios online do Brasil** por gênero (Pop/Rock, MPB, Samba/Pagode, Sertanejo/Forró, Funk/Pop, Gospel, Pop/Dance, Lo‑Fi, Rap, Reggae, Clássica/Light, Notícias).
+- **Rádios online do Brasil** na aba Online, por gênero (Pop/Rock, MPB, Samba/Pagode, Sertanejo/Forró, Funk/Pop, Gospel, Pop/Dance, Lo‑Fi, Rap, Reggae, Clássica/Light, Notícias): clique na estação para tocar, pause/retome pelo botão play.
 - **Modo claro e escuro** com visual em vidro/blur.
 - **Atalhos**: Espaço, ←/→, Ctrl+←/→, ↑/↓, Ctrl+O, Del. Integração com teclas de mídia.
 - **Atualização automática** (Windows): ao abrir o app ele verifica se há versão nova e mostra um popup de **Nova versão disponível** com o botão **Atualizar agora** (baixa, confere o SHA‑256 e instala na hora escolhida).
