@@ -200,6 +200,22 @@ const RADIO_STATIONS = [
   // notícias
   { id: 'cbn',      group: 'Notícias',                name: 'CBN Notícias',          genre: 'Notícias',              genreKey: 'voz',        url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/CBN_SPAAC.aac' },
   { id: 'bandnews', group: 'Notícias',                name: 'BandNews FM',           genre: 'Notícias',              genreKey: 'voz',        url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/BANDNEWSFM_SPAAC_SC' },
+  // católicas
+  { id: 'aparecida',  group: 'Católicas', name: 'Rádio Aparecida 104.3',  genre: 'Católica',           genreKey: 'gospel', url: 'https://aparecida.jmvstream.com/stream' },
+  { id: 'cancaonova', group: 'Católicas', name: 'Canção Nova',            genre: 'Católica',           genreKey: 'gospel', url: 'https://cloud1.cdnseguro.com:20038/stream' },
+  { id: 'mariabrasil',group: 'Católicas', name: 'Rádio Maria Brasil',     genre: 'Católica',           genreKey: 'gospel', url: 'http://dreamsiteradiocp.com:8064/stream' },
+  { id: 'catedral',   group: 'Católicas', name: 'Rádio Catedral 106.7',    genre: 'Católica',           genreKey: 'gospel', url: 'https://hts10.brascast.com:13728/live' },
+  { id: 'imaculada',  group: 'Católicas', name: 'Imaculada 92,3 Maceió',  genre: 'Católica',           genreKey: 'gospel', url: 'https://radio.saopaulo01.com.br:10862/stream' },
+  { id: 'adore',      group: 'Católicas', name: 'Adore 89,3 Maceió',      genre: 'Católica',           genreKey: 'gospel', url: 'https://03.painelstreaming.com.br:27014/stream' },
+  { id: 'agnusdei',   group: 'Católicas', name: 'Agnus Dei FM',           genre: 'Católica',           genreKey: 'gospel', url: 'https://hts03.brascast.com:9144/live' },
+  { id: 'boanova',    group: 'Católicas', name: 'Boa Nova',               genre: 'Católica',           genreKey: 'gospel', url: 'https://servidor27-2.brlogic.com:8016/live' },
+  { id: 'verbodivino',group: 'Católicas', name: 'Verbo Divino',           genre: 'Católica / Oração',  genreKey: 'gospel', url: 'https://radioverbodivino.com.br/radio.mp3' },
+  { id: 'tradicao',   group: 'Católicas', name: 'Tradição Católica',      genre: 'Católica',           genreKey: 'gospel', url: 'https://servidor17-1.brlogic.com:7126/live' },
+  { id: 'olinda',     group: 'Católicas', name: 'Rádio Olinda 105,3',     genre: 'Católica',           genreKey: 'gospel', url: 'https://radio.saopaulo01.com.br:10771/stream' },
+  { id: 'colmeia',    group: 'Católicas', name: 'Rádio Colméia 98.7',     genre: 'Católica / Popular', genreKey: 'gospel', url: 'https://stm04.virtualcast.com.br:8024/colmeiamaringa' },
+  { id: 'arauto',     group: 'Católicas', name: 'Arauto da Imaculada',    genre: 'Católica',           genreKey: 'gospel', url: 'https://servidor34-1.brlogic.com:8090/live' },
+  { id: 'escuta',     group: 'Católicas', name: 'Escuta FM',             genre: 'Católica',           genreKey: 'gospel', url: 'http://stm3.srvif.com:8054/stream' },
+  { id: 'catolica',   group: 'Católicas', name: 'Rádio Católica',         genre: 'Católica',           genreKey: 'gospel', url: 'https://stm5.painelcast.com:7574/stream' },
 ];
 
 let audioCtx = null;
