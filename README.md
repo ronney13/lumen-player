@@ -1,52 +1,95 @@
 ﻿# Lumen Player
 
-Player de música elegante e simples para **Windows 11** (Electron).
+**Lumen Player** é um player de música elegante e simples, feito em Electron. Toca suas músicas locais, sincroniza um **equalizador automático ao gênero** de cada faixa, traz **rádios online do Brasil** por estilo musical e se **atualiza sozinho** (Windows).
 
-## O que tem
-- Reprodução local: MP3, FLAC, WAV, OGG/Opus, M4A/AAC, WebM etc. (fila, busca, capas, metadados, arrastar-e-soltar, atalhos, mídia do Windows).
-- **Modo claro/escuro** com efeito de vidro (blur).
-- **Equalizador automático por gênero** musical (sincroniza com o gênero da faixa) + presets manuais.
-- **Rádios online do Brasil** por gênero (Pop/Rock, MPB, Samba/Pagode, Sertanejo/Forró, Funk, Gospel, Eletrônica, Lo‑Fi, Rap, Reggae, Clássica, Notícias).
-- **Instaladores EXE e MSI** (Windows 11, por usuário) com opção de atalho na Área de Trabalho.
-- **Atualização automática**: ao abrir o player (inclusive pelo atalho) ele verifica, baixa e instala a nova versão sozinho.
+<p align="center">
+  <img src="docs/screenshot.png" alt="Lumen Player - captura de tela" width="900">
+</p>
 
-## Instalar (usuário)
-Baixe o instalador na página de Releases:
-- **EXE (recomendado):** `LumenPlayer-Setup-x.x.x.exe`
-- **MSI:** `LumenPlayer-Setup-x.x.x.msi`
+## Sobre o programa
 
-Depois de instalar, você pode definir como player padrão em **Configurações → Aplicativos → Aplicativos padrão → Lumen Player** (o app tem um botão que abre essa tela).
+O Lumen foi feito para ser bonito, leve de usar e direto ao ponto: você adiciona suas músicas/pastas e dá play. A interface tem **modo claro e modo escuro** com efeito de vidro (*blur*/glass), capa e metadados das faixas, fila de reprodução, busca e controles no estilo dos apps modernos.
 
-## Atualização automática (como funciona)
-O app consulta o manifesto `update.json` publicado na **última Release** deste repositório:
-`https://github.com/ronney13/lumen-player/releases/latest/download/update.json`
+## Recursos
 
-Ao abrir o Lumen (pelo atalho), se existir versão nova ele baixa o instalador, confere o SHA-256 e instala sozinho. Por isso, basta publicar uma nova Release para todos atualizarem.
+- **Reprodução local**: MP3, FLAC, WAV, OGG/Opus, M4A/AAC, WebM/WMA/AIFF/APE e outros formatos suportados pelo motor de áudio.
+- **Fila de reprodução**: adicionar arquivos ou pastas, arrastar e soltar, busca por título/artista/álbum, remover/limpar.
+- **Capas e metadados**: título, artista, álbum, duração e capa embutida.
+- **Controles**: play/pause, anterior/próxima, barra de progresso, volume/mudo, aleatório e repetição.
+- **Equalizador automático por gênero**: detecta o gênero da música e aplica o preset em tempo real (Pop, Rock, MPB, Samba/Pagode, Sertanejo/Forró, Funk, Eletrônica/Dance, Hip Hop/Rap, Jazz/Lo‑Fi, Clássica, Gospel, Reggae, Metal, Voz/Notícias) + modo manual.
+- **Rádios online do Brasil** por gênero (Pop/Rock, MPB, Samba/Pagode, Sertanejo/Forró, Funk/Pop, Gospel, Pop/Dance, Lo‑Fi, Rap, Reggae, Clássica/Light, Notícias).
+- **Modo claro e escuro** com visual em vidro/blur.
+- **Atalhos**: Espaço, ←/→, Ctrl+←/→, ↑/↓, Ctrl+O, Del. Integração com teclas de mídia.
+- **Atualização automática** (Windows): ao abrir o app ele verifica, baixa, confere o SHA‑256 e instala a nova versão sozinho.
 
-## Publicar uma nova versão (automático via GitHub Actions)
-1. Edite a versão em `package.json` (ex.: `1.1.2` -> `1.2.0`) e faça commit/push.
-2. Crie uma tag `vX.Y.Z` e envie:
+## Download / Instalação
+
+Baixe sempre na página de [**Releases**](https://github.com/ronney13/lumen-player/releases/latest) (instaladores gerados automaticamente a cada versão).
+
+### Windows 11 / 10 (x64)
+
+| Arquivo | Tipo | Recomendação |
+|---|---|---|
+| `LumenPlayer-Setup-x.x.x.exe` | Instalador (Inno Setup) | **Recomendado** |
+| `LumenPlayer-Setup-x.x.x.msi` | Instalador (MSI/WiX) | Alternativo (empresas/GPO) |
+| `LumenPlayer-x.x.x-win-x64-portable.exe` | **Portable** | Sem instalar (só executar) |
+
+- Instalador por usuário (sem administrador), com opção de **atalho na Área de Trabalho**.
+- Portable: não instala nada; basta rodar o `.exe`.
+
+### Linux (x64) — Ubuntu, Fedora, Arch e outras
+
+| Arquivo | Para quais distros |
+|---|---|
+| `LumenPlayer-x.x.x-linux-x86_64.AppImage` | **Qualquer distro** (universal, recomendado) |
+| `LumenPlayer-x.x.x-linux-amd64.deb` | Ubuntu, Debian, Linux Mint, Pop!_OS, Zorin… |
+| `LumenPlayer-x.x.x-linux-x86_64.rpm` | Fedora, openSUSE, RHEL… |
+| `LumenPlayer-x.x.x-linux-x64.pacman` | Arch Linux, Manjaro, EndeavourOS… |
+
+**AppImage (qualquer distro):**
+```bash
+chmod +x LumenPlayer-*-linux-x86_64.AppImage
+./LumenPlayer-*-linux-x86_64.AppImage
+```
+**Ubuntu/Debian:** `sudo apt install ./LumenPlayer-*-linux-amd64.deb`  
+**Fedora:** `sudo dnf install ./LumenPlayer-*-linux-x86_64.rpm`  
+**Arch:** `sudo pacman -U ./LumenPlayer-*-linux-x64.pacman`
+
+> Nota: a atualização automática in-app é focada no Windows. No Linux, atualize baixando a nova versão pela página de Releases.
+
+## Definir como player padrão (Windows)
+
+Abra o Lumen → menu **Atualizações** → **Definir como padrão** (ou Configurações do Windows → Aplicativos → Aplicativos padrão → Lumen Player).
+
+## Atualização automática (Windows)
+
+Manifesto: `https://github.com/ronney13/lumen-player/releases/latest/download/update.json`  
+Ao abrir o Lumen (pelo atalho), se houver versão nova ele baixa, valida o SHA‑256 e instala sozinho. Basta publicar uma nova Release para todos atualizarem.
+
+## Publicar uma nova versão (automático)
+
+1. Aumente a `version` no `package.json` e faça commit/push.
+2. Crie e envie a tag:
    ```bash
    git tag v1.2.0
    git push origin v1.2.0
    ```
-3. O workflow **Release** (Actions) compila no Windows, gera o EXE, o MSI e o `update.json` e publica tudo na Release `vX.Y.Z` automaticamente.
+3. O GitHub Actions compila no **Windows** (EXE+MSI+Portable) e no **Linux** (AppImage+deb+rpm) e publica tudo na Release automaticamente. (Também dá para rodar em **Actions → Release → Run workflow**.)
 
-Também dá para rodar manualmente pelo botão **Run workflow** em Actions (ele usa a versão do `package.json`).
+## Em breve
 
-## Build local (Windows)
-Requisitos: Node.js 20+, Inno Setup 6/7 e WiX 5 (`wix` + extensão `WixToolset.UI.wixext`).
+- 🤖 **Versão para Android**.
+
+## Desenvolvimento
+
 ```powershell
 npm.cmd install
+npm.cmd start
 npm.cmd run smoke
-powershell -ExecutionPolicy Bypass -File build_all.ps1 -UpdateBaseUrl https://github.com/ronney13/lumen-player/releases/latest/download -UpdateNotes "Notas"
 ```
-Artefatos em `release/`.
 
-## Estrutura
-- `src/` — main / preload / renderer (Electron)
-- `build/` — ícone e scripts do instalador (Inno + WiX)
-- `tools/` — build dos instaladores e geração do `update.json`
-- `.github/workflows/release.yml` — release automática (EXE+MSI+update.json)
+## Tecnologias
+Electron, music-metadata, electron-builder, Inno Setup, WiX.
 
-> Nota: instaladores não assinados (o SmartScreen pode pedir confirmação na primeira execução).
+## Licença
+MIT — veja [LICENSE](LICENSE).

@@ -1,17 +1,21 @@
 {
   "name": "lumen-player",
   "productName": "Lumen Player",
-  "version": "1.1.2",
-  "description": "Player de música elegante e simples para Windows 11",
+  "version": "1.2.0",
+  "description": "Player de música elegante e simples para Windows e Linux",
   "main": "src/main/main.js",
-  "author": "Lumen",
+  "author": {
+    "name": "ronney13",
+    "email": "ronney13@users.noreply.github.com"
+  },
   "license": "MIT",
   "private": true,
   "scripts": {
     "start": "electron .",
     "smoke": "electron . --smoke-test",
-    "pack": "electron-builder --dir --win",
-    "dist": "electron-builder --win nsis msi"
+    "pack": "electron-builder --dir --win --x64",
+    "dist:win": "electron-builder --win portable",
+    "dist:linux": "electron-builder --linux AppImage deb rpm"
   },
   "dependencies": {
     "music-metadata": "^13.6.1"
@@ -35,6 +39,60 @@
     "win": {
       "icon": "build/icon.ico",
       "executableName": "LumenPlayer"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "rpm",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "AudioVideo;Audio;Player;",
+      "icon": "build/icon.png",
+      "executableName": "lumen-player",
+      "artifactName": "LumenPlayer--linux-."
+    },
+    "deb": {
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0"
+      ]
+    },
+    "rpm": {
+      "fpm": [
+        "--rpm-rpmbuild-define=_build_id_links none"
+      ]
+    },
+    "appImage": {
+      "artifactName": "LumenPlayer--linux-x64.AppImage"
+    },
+    "artifactName": "LumenPlayer---.",
+    "nsis": {
+      "artifactName": "LumenPlayer-Setup-."
+    },
+    "portable": {
+      "artifactName": "LumenPlayer--win-x64-portable."
     }
   },
   "repository": {
