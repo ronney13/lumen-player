@@ -78,6 +78,18 @@
     <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
       <path d="M14.5 3.2a7.8 7.8 0 1 0 6.3 10.4 6.6 6.6 0 0 1-6.3-10.4z"/>
     </symbol>
+    <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+      <path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/>
+    </symbol>
+    <symbol id="i-radio" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="8" width="18" height="12" rx="2.5"/><path d="M7 8l8.5-4.5"/><circle cx="8.5" cy="14" r="2.6"/><path d="M15.5 13h3"/><path d="M15.5 16h3"/>
+    </symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.3 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>
+    </symbol>
+    <symbol id="i-heart-fill" viewBox="0 0 24 24">
+      <path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.3 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z" fill="currentColor"/>
+    </symbol>
   </svg>
 
   <!-- ================================================================ barra -->
@@ -144,11 +156,6 @@
         <div id="eq-status" class="eq-status">Sincroniza automaticamente com o gênero da música.</div>
       </div>
 
-      <div class="side-block radios-block">
-        <div class="side-title">Rádios do Brasil <span class="count">online</span></div>
-        <div id="radio-list" class="radio-list"></div>
-      </div>
-
       <div class="side-spacer"></div>
 
       <div class="side-footer">
@@ -178,9 +185,28 @@
         <div class="hero-glow"></div>
       </section>
 
-      <section class="library">
+      <nav class="view-tabs" role="tablist" aria-label="Seções">
+        <button class="view-tab active" data-view-tab="library" type="button" role="tab" aria-selected="true">
+          <svg class="icon"><use href="#i-music"/></svg> Biblioteca
+        </button>
+        <button class="view-tab" data-view-tab="playlists" type="button" role="tab" aria-selected="false">
+          <svg class="icon"><use href="#i-list"/></svg> Playlists
+        </button>
+        <button class="view-tab" data-view-tab="online" type="button" role="tab" aria-selected="false">
+          <svg class="icon"><use href="#i-radio"/></svg> Online
+        </button>
+      </nav>
+
+      <section id="view-library" class="library view">
         <header class="library-head">
-          <h2>Fila de reprodução</h2>
+          <div class="library-title">
+            <h2>Fila de reprodução</h2>
+            <div class="lib-tabs" role="tablist" aria-label="Filtros da biblioteca">
+              <button class="lib-tab active" data-lib-filter="all" type="button">Todas</button>
+              <button class="lib-tab" data-lib-filter="fav" type="button">Curtidas</button>
+              <button class="lib-tab" data-lib-filter="recent" type="button">Recentes</button>
+            </div>
+          </div>
           <div class="library-tools">
             <label class="search">
               <svg class="icon"><use href="#i-search"/></svg>
@@ -198,9 +224,44 @@
         <div id="track-list" class="track-list" role="listbox" aria-label="Músicas"></div>
         <div id="empty" class="empty">
           <div class="empty-icon"><svg class="icon"><use href="#i-music"/></svg></div>
-          <h3>Sua fila está vazia</h3>
-          <p>Arraste arquivos ou pastas de música para cá,<br>ou use os botões ao lado.</p>
+          <h3 id="empty-title">Sua fila está vazia</h3>
+          <p id="empty-text">Arraste arquivos ou pastas de música para cá,<br>ou use os botões ao lado.</p>
         </div>
+      </section>
+
+      <section id="view-playlists" class="library view hidden">
+        <header class="library-head">
+          <h2>Playlists</h2>
+          <div class="library-tools playlist-create">
+            <input id="playlist-name" class="text-input" type="text" placeholder="Nome da nova playlist" maxlength="60" autocomplete="off">
+            <button id="btn-create-playlist" class="btn primary" type="button">Criar</button>
+          </div>
+        </header>
+        <div id="playlist-grid" class="playlist-grid"></div>
+        <div id="playlists-empty" class="empty">
+          <div class="empty-icon"><svg class="icon"><use href="#i-list"/></svg></div>
+          <h3>Nenhuma playlist ainda</h3>
+          <p>Crie uma playlist acima e adicione a fila atual<br>ou toque músicas juntas quando quiser.</p>
+        </div>
+        <div id="playlist-detail" class="playlist-detail hidden">
+          <header class="playlist-detail-head">
+            <h3 id="playlist-detail-name"></h3>
+            <div class="playlist-detail-tools">
+              <button id="btn-playlist-play" class="btn primary" type="button">Tocar playlist</button>
+              <button id="btn-playlist-add-queue" class="btn" type="button">Adicionar fila atual</button>
+              <button id="btn-playlist-delete" class="btn danger" type="button">Excluir</button>
+            </div>
+          </header>
+          <div id="playlist-track-list" class="track-list"></div>
+        </div>
+      </section>
+
+      <section id="view-online" class="library view hidden">
+        <header class="library-head">
+          <h2>Rádios online do Brasil</h2>
+          <span class="online-hint">Clique em uma estação para tocar</span>
+        </header>
+        <div id="online-grid" class="online-grid"></div>
       </section>
     </main>
   </div>

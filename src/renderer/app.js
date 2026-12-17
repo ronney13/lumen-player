@@ -66,6 +66,27 @@ const els = {
   updPopupGo: $('#update-popup-go'),
   updPopupLater: $('#update-popup-later'),
   btnUpdates: $('#btn-updates'),
+  // abas / biblioteca / playlists / online
+  viewTabs: [...document.querySelectorAll('.view-tab')],
+  libTabs: [...document.querySelectorAll('.lib-tab')],
+  views: {
+    library: $('#view-library'),
+    playlists: $('#view-playlists'),
+    online: $('#view-online'),
+  },
+  emptyTitle: $('#empty-title'),
+  emptyText: $('#empty-text'),
+  playlistName: $('#playlist-name'),
+  btnCreatePlaylist: $('#btn-create-playlist'),
+  playlistGrid: $('#playlist-grid'),
+  playlistsEmpty: $('#playlists-empty'),
+  playlistDetail: $('#playlist-detail'),
+  playlistDetailName: $('#playlist-detail-name'),
+  playlistTrackList: $('#playlist-track-list'),
+  btnPlaylistPlay: $('#btn-playlist-play'),
+  btnPlaylistAddQueue: $('#btn-playlist-add-queue'),
+  btnPlaylistDelete: $('#btn-playlist-delete'),
+  onlineGrid: $('#online-grid'),
 };
 
 const state = {
@@ -80,6 +101,11 @@ const state = {
   muted: false,
   theme: 'dark',
   eqPreset: 'auto',
+  view: 'library',
+  libFilter: 'all',
+  favorites: new Set(),
+  playlists: [],
+  activePlaylist: null,
   cover: null,
   coverCache: new Map(),
 };
@@ -230,7 +256,11 @@ function renderStats() {
   els.statArtists.textContent = String(artists.size);
 }
 
-function createTrackRow(track, index) {
+function trackKey(track) {
+  return track ? String(track.path || track.url || '') : '';
+}
+
+function createTrackRow(track, index, displayNum) {
   const row = el('div', 'track');
   row.dataset.index = String(index);
   row.setAttribute('role', 'option');
@@ -240,7 +270,7 @@ function createTrackRow(track, index) {
 
   const num = el('div', 'track-num');
   num.append(
-    el('span', 'num-text', String(index + 1).padStart(2, '0')),
+    el('span', 'num-text', String(displayNum || index + 1).padStart(2, '0')),
     icon(index === state.index && state.playing ? 'i-pause' : 'i-play', 'icon num-icon'),
   );
   num.addEventListener('click', (event) => {
@@ -258,6 +288,18 @@ function createTrackRow(track, index) {
   const album = el('div', 'track-album', track.album || '—');
   const duration = el('div', 'track-duration', fmtTime(track.duration));
 
+  const actions = el('div', 'row-actions');
+  const fav = el('button', 'row-fav');
+  fav.type = 'button';
+  const isFav = state.favorites.has(trackKey(track));
+  fav.classList.toggle('on', isFav);
+  fav.title = isFav ? 'Remover das curtidas' : 'Curtir';
+  fav.append(icon(isFav ? 'i-heart-fill' : 'i-heart'));
+  fav.addEventListener('click', (event) => {
+    event.stopPropagation();
+    toggleFavorite(track);
+  });
+
   const remove = el('button', 'row-remove');
   remove.type = 'button';
   remove.title = 'Remover da fila';
@@ -266,8 +308,9 @@ function createTrackRow(track, index) {
     event.stopPropagation();
     removeTrack(index);
   });
+  actions.append(fav, remove);
 
-  row.append(num, trackInfo, album, duration, remove);
+  row.append(num, trackInfo, album, duration, actions);
   row.addEventListener('click', () => {
     state.selected = index;
     renderList();
@@ -276,21 +319,83 @@ function createTrackRow(track, index) {
   return row;
 }
 
-function renderList() {
+function visibleTracks() {
   const query = state.query.trim().toLowerCase();
+  let entries = state.tracks.map((track, index) => ({ track, index }));
+  if (state.libFilter === 'fav') {
+    entries = entries.filter(({ track }) => state.favorites.has(trackKey(track)));
+  } else if (state.libFilter === 'recent') {
+    const anyStamp = entries.some(({ track }) => track.addedAt);
+    entries = anyStamp
+      ? [...entries].sort((a, b) => (b.track.addedAt || 0) - (a.track.addedAt || 0))
+      : [...entries].reverse();
+  }
+  if (query) {
+    entries = entries.filter(({ track }) => `${track.title} ${track.artist} ${track.album}`
+      .toLowerCase().includes(query));
+  }
+  return entries;
+}
+
+function renderList() {
+  const entries = visibleTracks();
   const fragment = document.createDocumentFragment();
-  state.tracks.forEach((track, index) => {
-    if (query) {
-      const haystack = `${track.title} ${track.artist} ${track.album}`.toLowerCase();
-      if (!haystack.includes(query)) return;
-    }
-    fragment.append(createTrackRow(track, index));
+  entries.forEach(({ track, index }, position) => {
+    fragment.append(createTrackRow(track, index, position + 1));
   });
   els.list.replaceChildren(fragment);
-  const empty = state.tracks.length === 0;
+  const empty = entries.length === 0;
   els.empty.classList.toggle('hidden', !empty);
   els.list.classList.toggle('hidden', empty);
   els.header.classList.toggle('hidden', empty);
+
+  if (empty) {
+    const searching = Boolean(state.query.trim());
+    const messages = {
+      all: ['Sua fila está vazia', 'Arraste arquivos ou pastas de música para cá,<br>ou use os botões ao lado.'],
+      fav: ['Nenhuma música curtida', 'Clique no coração de uma música<br>para ela aparecer aqui.'],
+      recent: ['Nada por aqui ainda', 'As músicas adicionadas recentemente<br>aparecem nesta aba.'],
+    };
+    const [title, text] = messages[state.libFilter] || messages.all;
+    els.emptyTitle.textContent = searching ? 'Nada encontrado' : title;
+    els.emptyText.innerHTML = searching ? 'Tente outro termo de busca.' : text;
+  }
+}
+
+function toggleFavorite(track) {
+  const key = trackKey(track);
+  if (!key) return;
+  if (state.favorites.has(key)) {
+    state.favorites.delete(key);
+    showToast('Removida das curtidas.');
+  } else {
+    state.favorites.add(key);
+    showToast('Adicionada às curtidas.');
+  }
+  renderList();
+  persistSoon();
+}
+
+function setLibFilter(filter) {
+  state.libFilter = ['all', 'fav', 'recent'].includes(filter) ? filter : 'all';
+  for (const tab of els.libTabs) {
+    tab.classList.toggle('active', tab.dataset.libFilter === state.libFilter);
+  }
+  renderList();
+}
+
+function setView(view) {
+  state.view = ['library', 'playlists', 'online'].includes(view) ? view : 'library';
+  for (const tab of els.viewTabs) {
+    const active = tab.dataset.viewTab === state.view;
+    tab.classList.toggle('active', active);
+    tab.setAttribute('aria-selected', active ? 'true' : 'false');
+  }
+  for (const [name, section] of Object.entries(els.views)) {
+    section.classList.toggle('hidden', name !== state.view);
+  }
+  if (state.view === 'playlists') renderPlaylists();
+  if (state.view === 'online') renderOnline();
 }
 
 function renderNowPlaying() {
@@ -329,7 +434,7 @@ function renderAll() {
   renderList();
   renderNowPlaying();
   renderStats();
-  renderRadios();
+  renderOnline();
 }
 
 // ------------------------------------------------------------------ capas
@@ -455,30 +560,44 @@ function isRadioTrack(track) {
   return Boolean(track && track.isRadio);
 }
 
-function renderRadios() {
-  if (!els.radioList) return;
-  els.radioList.replaceChildren();
+function renderOnline() {
+  if (!els.onlineGrid) return;
+  els.onlineGrid.replaceChildren();
   const frag = document.createDocumentFragment();
+  const cur = currentTrack();
   for (const station of RADIO_STATIONS) {
-    const btn = el('button', 'radio-item');
-    btn.type = 'button';
-    btn.dataset.stationId = station.id;
-    const cur = currentTrack();
-    if (cur && cur.radioId === station.id) btn.classList.add('active');
-    const dot = el('span', 'radio-dot');
-    const meta = el('div', 'radio-meta');
-    meta.append(el('div', 'radio-name', station.name), el('div', 'radio-genre', station.genre));
-    const live = el('span', 'radio-live', 'AO VIVO');
-    btn.append(dot, meta, live);
-    btn.addEventListener('click', () => playRadio(station));
-    frag.append(btn);
+    const card = el('button', 'online-card');
+    card.type = 'button';
+    const isCurrent = Boolean(cur && cur.radioId === station.id);
+    const playing = isCurrent && state.playing;
+    card.classList.toggle('active', isCurrent);
+    card.classList.toggle('playing', playing);
+
+    const head = el('div', 'online-head');
+    head.append(el('span', 'radio-dot'), el('span', 'radio-live', 'AO VIVO'));
+
+    const name = el('div', 'online-name', station.name);
+    const genre = el('div', 'online-genre', station.genre);
+
+    const action = el('span', 'online-play');
+    action.append(icon(playing ? 'i-pause' : 'i-play'));
+
+    card.append(head, name, genre, action);
+    card.addEventListener('click', () => playRadio(station));
+    frag.append(card);
   }
-  els.radioList.append(frag);
+  els.onlineGrid.append(frag);
 }
 
 function playRadio(station) {
   if (!station) return;
-  let index = state.tracks.findIndex((t) => t.radioId === station.id);
+  const existing = state.tracks.findIndex((t) => t.radioId === station.id);
+  if (existing !== -1 && existing === state.index) {
+    togglePlay();
+    renderOnline();
+    return;
+  }
+  let index = existing;
   if (index === -1) {
     const track = {
       path: `radio:${station.id}`,
@@ -492,12 +611,147 @@ function playRadio(station) {
       genreKey: station.genreKey,
       isRadio: true,
       radioId: station.id,
+      addedAt: Date.now(),
     };
     state.tracks.push(track);
     index = state.tracks.length - 1;
   }
   playIndex(index);
   showToast(`Tocando ${station.name}`);
+}
+
+// --------------------------------------------------------------- playlists
+function playlistId() {
+  return `pl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function activePlaylist() {
+  return state.playlists.find((playlist) => playlist.id === state.activePlaylist) || null;
+}
+
+function createPlaylist() {
+  const name = (els.playlistName.value || '').trim();
+  if (!name) {
+    showToast('Digite um nome para a playlist.');
+    els.playlistName.focus();
+    return;
+  }
+  const playlist = { id: playlistId(), name, tracks: [], createdAt: Date.now() };
+  state.playlists.push(playlist);
+  els.playlistName.value = '';
+  state.activePlaylist = playlist.id;
+  renderPlaylists();
+  persistSoon();
+  showToast(`Playlist "${name}" criada.`);
+}
+
+function addQueueToPlaylist(playlist) {
+  if (!playlist) return;
+  const have = new Set(playlist.tracks.map(trackKey));
+  const fresh = state.tracks.filter((track) => !track.isRadio && !have.has(trackKey(track)));
+  playlist.tracks.push(...fresh.map((track) => ({ ...track })));
+  renderPlaylists();
+  persistSoon();
+  showToast(fresh.length
+    ? `${fresh.length} música(s) adicionada(s) à playlist.`
+    : 'A fila já está nessa playlist.');
+}
+
+function playPlaylist(playlist, startIndex = 0) {
+  if (!playlist || !playlist.tracks.length) {
+    showToast('Playlist vazia.');
+    return;
+  }
+  state.tracks = playlist.tracks.map((track) => ({ ...track }));
+  state.index = -1;
+  renderAll();
+  playIndex(Math.max(0, Math.min(startIndex, state.tracks.length - 1)));
+}
+
+function deletePlaylist(playlist) {
+  if (!playlist) return;
+  if (!window.confirm(`Excluir a playlist "${playlist.name}"?`)) return;
+  state.playlists = state.playlists.filter((item) => item.id !== playlist.id);
+  if (state.activePlaylist === playlist.id) state.activePlaylist = null;
+  renderPlaylists();
+  persistSoon();
+  showToast('Playlist excluída.');
+}
+
+function renderPlaylists() {
+  if (!els.playlistGrid) return;
+  els.playlistGrid.replaceChildren();
+  const frag = document.createDocumentFragment();
+  for (const playlist of state.playlists) {
+    const card = el('button', 'playlist-card');
+    card.type = 'button';
+    card.classList.toggle('active', playlist.id === state.activePlaylist);
+    const cover = el('span', 'playlist-cover');
+    cover.append(icon('i-list'));
+    const meta = el('span', 'playlist-meta');
+    meta.append(
+      el('span', 'playlist-name', playlist.name),
+      el('span', 'playlist-count', `${playlist.tracks.length} música(s)`),
+    );
+    card.append(cover, meta);
+    card.addEventListener('click', () => {
+      state.activePlaylist = playlist.id === state.activePlaylist ? null : playlist.id;
+      renderPlaylists();
+    });
+    frag.append(card);
+  }
+  els.playlistGrid.append(frag);
+
+  const empty = state.playlists.length === 0;
+  els.playlistsEmpty.classList.toggle('hidden', !empty);
+  els.playlistGrid.classList.toggle('hidden', empty);
+
+  const playlist = activePlaylist();
+  els.playlistDetail.classList.toggle('hidden', !playlist);
+  if (!playlist) return;
+  els.playlistDetailName.textContent = playlist.name;
+  els.playlistTrackList.replaceChildren();
+  if (!playlist.tracks.length) {
+    els.playlistTrackList.append(
+      el('div', 'playlist-empty', 'Playlist vazia — use "Adicionar fila atual" para incluir músicas.'),
+    );
+    return;
+  }
+  playlist.tracks.forEach((track, position) => {
+    const row = el('div', 'track');
+    const num = el('div', 'track-num');
+    num.append(
+      el('span', 'num-text', String(position + 1).padStart(2, '0')),
+      icon('i-play', 'icon num-icon'),
+    );
+    num.addEventListener('click', (event) => {
+      event.stopPropagation();
+      playPlaylist(playlist, position);
+    });
+    const info = el('div', 'track-info');
+    info.append(
+      el('div', 'track-title', track.title || 'Sem título'),
+      el('div', 'track-artist', track.artist || 'Artista desconhecido'),
+    );
+    const remove = el('button', 'row-remove');
+    remove.type = 'button';
+    remove.title = 'Remover da playlist';
+    remove.append(icon('i-close'));
+    remove.addEventListener('click', (event) => {
+      event.stopPropagation();
+      playlist.tracks.splice(position, 1);
+      renderPlaylists();
+      persistSoon();
+    });
+    row.append(
+      num, info,
+      el('div', 'track-album', track.album || '—'),
+      el('div', 'track-duration', fmtTime(track.duration)),
+      remove,
+    );
+    row.addEventListener('dblclick', () => playPlaylist(playlist, position));
+    els.playlistTrackList.append(row);
+  });
 }
 
 // ------------------------------------------------------------- reprodução
@@ -515,7 +769,6 @@ function playIndex(index, { autoplay = true } = {}) {
     audio.play().catch(() => { /* o evento error trata */ });
   }
   renderAll();
-  renderRadios();
   loadCover(track);
   persistSoon();
 }
@@ -559,6 +812,10 @@ function next(auto = false) {
 
 function prev() {
   if (!state.tracks.length) return;
+  if (isRadioTrack(currentTrack())) {
+    playIndex(state.index); // reinicia a sintonia da rádio
+    return;
+  }
   if (audio.currentTime > 3) {
     audio.currentTime = 0;
     return;
@@ -571,6 +828,7 @@ function prev() {
 }
 
 function onEnded() {
+  if (isRadioTrack(currentTrack())) return; // rádio ao vivo não avança a fila
   if (state.repeat === 'one') {
     audio.currentTime = 0;
     audio.play().catch(() => {});
@@ -581,6 +839,7 @@ function onEnded() {
 
 function seekBy(seconds) {
   if (!currentTrack()) return;
+  if (isRadioTrack(currentTrack())) return; // rádio ao vivo: sem busca
   const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
   audio.currentTime = Math.max(0, Math.min(duration, audio.currentTime + seconds));
 }
@@ -597,6 +856,7 @@ function updateProgress() {
   els.timeTotal.textContent = live ? 'AO VIVO' : fmtTime(duration);
   const fraction = duration ? position / duration : 0;
   els.seek.value = live ? '0' : String(Math.round(fraction * 1000));
+  els.seek.disabled = live;
   setFill(els.seek, live ? 0 : fraction * 100);
   if (!live) updatePositionState(duration, position);
 }
@@ -668,6 +928,8 @@ async function addPaths(paths) {
   }
   showToast(`Lendo ${fresh.length} música(s)…`);
   const tracks = await appApi.readMetadata(fresh);
+  const now = Date.now();
+  tracks.forEach((track, position) => { track.addedAt = now + position; });
   state.tracks.push(...tracks);
   renderAll();
   persistSoon();
@@ -727,6 +989,8 @@ function persist() {
     repeat: state.repeat,
     theme: state.theme,
     eqPreset: state.eqPreset,
+    favorites: [...state.favorites],
+    playlists: state.playlists,
   }).catch(() => {});
 }
 
@@ -904,13 +1168,14 @@ function bindEvents() {
     state.playing = true;
     renderNowPlaying();
     renderList();
-    renderRadios();
+    renderOnline();
     drawEqBars();
   });
   audio.addEventListener('pause', () => {
     state.playing = false;
     renderNowPlaying();
     renderList();
+    renderOnline();
     drawEqBars();
   });
   audio.addEventListener('timeupdate', updateProgress);
@@ -929,6 +1194,13 @@ function bindEvents() {
   audio.addEventListener('error', () => {
     if (!audio.getAttribute('src')) return;
     const track = currentTrack();
+    if (isRadioTrack(track)) {
+      showToast(`Rádio indisponível: "${track.title}". Tente outra estação.`);
+      state.playing = false;
+      renderNowPlaying();
+      renderOnline();
+      return;
+    }
     showToast(`Não foi possível tocar "${track ? track.title : 'a faixa'}" (formato não suportado).`);
     errorStreak += 1;
     if (state.tracks.length > 1 && errorStreak < state.tracks.length) {
@@ -952,6 +1224,23 @@ function bindEvents() {
     renderList();
   });
 
+  // abas e filtros
+  for (const tab of els.viewTabs) {
+    tab.addEventListener('click', () => setView(tab.dataset.viewTab));
+  }
+  for (const tab of els.libTabs) {
+    tab.addEventListener('click', () => setLibFilter(tab.dataset.libFilter));
+  }
+
+  // playlists
+  els.btnCreatePlaylist.addEventListener('click', createPlaylist);
+  els.playlistName.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') createPlaylist();
+  });
+  els.btnPlaylistPlay.addEventListener('click', () => playPlaylist(activePlaylist()));
+  els.btnPlaylistAddQueue.addEventListener('click', () => addQueueToPlaylist(activePlaylist()));
+  els.btnPlaylistDelete.addEventListener('click', () => deletePlaylist(activePlaylist()));
+
   els.seek.addEventListener('input', () => {
     seeking = true;
     const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
@@ -959,9 +1248,10 @@ function bindEvents() {
     setFill(els.seek, Number(els.seek.value) / 10);
   });
   els.seek.addEventListener('change', () => {
+    seeking = false;
+    if (isRadioTrack(currentTrack())) return; // rádio ao vivo: sem busca
     const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
     if (duration) audio.currentTime = duration * (Number(els.seek.value) / 1000);
-    seeking = false;
   });
 
   els.volume.addEventListener('input', () => {
@@ -1089,6 +1379,16 @@ async function init() {
   state.repeat = ['off', 'all', 'one'].includes(settings.repeat) ? settings.repeat : 'off';
   state.theme = settings.theme === 'light' ? 'light' : 'dark';
   state.eqPreset = typeof settings.eqPreset === 'string' ? settings.eqPreset : 'auto';
+  state.favorites = new Set(
+    Array.isArray(settings.favorites)
+      ? settings.favorites.filter((key) => typeof key === 'string') : [],
+  );
+  state.playlists = Array.isArray(settings.playlists)
+    ? settings.playlists.filter((playlist) => playlist
+      && typeof playlist.id === 'string'
+      && typeof playlist.name === 'string'
+      && Array.isArray(playlist.tracks))
+    : [];
 
   applyTheme(state.theme, { persist: false });
   applyVolume(state.volume, { mute: state.muted });
@@ -1110,7 +1410,9 @@ async function init() {
       persistSoon();
     });
   }
-  renderRadios();
+  setView('library');
+  setLibFilter('all');
+  renderPlaylists();
   renderAll();
   syncEqualizer();
 
