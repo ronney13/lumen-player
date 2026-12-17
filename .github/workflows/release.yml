@@ -97,7 +97,7 @@ jobs:
       - name: Install Linux packaging deps
         run: |
           sudo apt-get update
-          sudo apt-get install -y rpm libarchive-tools bsdtar || sudo apt-get install -y rpm libarchive-tools
+          sudo apt-get install -y rpm libarchive-tools
 
       - name: Install dependencies
         run: npm ci
@@ -114,7 +114,6 @@ jobs:
             release/*.AppImage
             release/*.deb
             release/*.rpm
-            release/*.pacman
 
   publish-release:
     needs: [build-windows, build-linux]
@@ -140,6 +139,9 @@ jobs:
         run: |
           VERSION=$(node -p "require('./package.json').version")
           echo "version=$VERSION" >> $GITHUB_OUTPUT
+
+      - name: List artifacts
+        run: find dist -type f -maxdepth 3 | sort
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2

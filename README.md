@@ -44,7 +44,7 @@ Baixe sempre na página de [**Releases**](https://github.com/ronney13/lumen-play
 | `LumenPlayer-x.x.x-linux-x86_64.AppImage` | **Qualquer distro** (universal, recomendado) |
 | `LumenPlayer-x.x.x-linux-amd64.deb` | Ubuntu, Debian, Linux Mint, Pop!_OS, Zorin… |
 | `LumenPlayer-x.x.x-linux-x86_64.rpm` | Fedora, openSUSE, RHEL… |
-| `LumenPlayer-x.x.x-linux-x64.pacman` | Arch Linux, Manjaro, EndeavourOS… |
+| *(Arch/Manjaro)* | use o **AppImage** (universal) |
 
 **AppImage (qualquer distro):**
 ```bash
@@ -53,7 +53,7 @@ chmod +x LumenPlayer-*-linux-x86_64.AppImage
 ```
 **Ubuntu/Debian:** `sudo apt install ./LumenPlayer-*-linux-amd64.deb`  
 **Fedora:** `sudo dnf install ./LumenPlayer-*-linux-x86_64.rpm`  
-**Arch:** `sudo pacman -U ./LumenPlayer-*-linux-x64.pacman`
+**Arch/Manjaro:** use o AppImage (universal).
 
 > Nota: a atualização automática in-app é focada no Windows. No Linux, atualize baixando a nova versão pela página de Releases.
 
