@@ -1,7 +1,7 @@
 {
   "name": "lumen-player",
   "productName": "Lumen Player",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Player de música elegante e simples para Windows e Linux",
   "main": "src/main/main.js",
   "author": {
@@ -64,7 +64,7 @@
       "category": "AudioVideo;Audio;Player;",
       "icon": "build/icon.png",
       "executableName": "lumen-player",
-      "artifactName": "LumenPlayer--linux-."
+      "artifactName": "LumenPlayer-${version}-linux-${arch}.${ext}"
     },
     "deb": {
       "depends": [
@@ -85,14 +85,14 @@
       ]
     },
     "appImage": {
-      "artifactName": "LumenPlayer--linux-x64.AppImage"
+      "artifactName": "LumenPlayer-${version}-linux-x64.AppImage"
     },
     "artifactName": "LumenPlayer---.",
     "nsis": {
       "artifactName": "LumenPlayer-Setup-."
     },
     "portable": {
-      "artifactName": "LumenPlayer--win-x64-portable."
+      "artifactName": "LumenPlayer-${version}-win-x64-portable.${ext}"
     }
   },
   "repository": {

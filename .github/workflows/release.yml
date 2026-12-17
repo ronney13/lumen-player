@@ -79,7 +79,7 @@ jobs:
           path: |
             release/LumenPlayer-Setup-*.exe
             release/LumenPlayer-Setup-*.msi
-            release/LumenPlayer-*-win-*-portable.exe
+            release/LumenPlayer-*portable*.exe
             release/update.json
 
   build-linux:
