@@ -38,6 +38,7 @@ Baixe sempre na página de [**Releases**](https://github.com/ronney13/lumen-play
 | `LumenPlayer-x.x.x-win-x64-portable.exe` | **Portable** | Sem instalar (só executar) |
 
 - Instalador por usuário (sem administrador), com opção de **atalho na Área de Trabalho**.
+- O instalador EXE pergunta o **idioma** na primeira tela: Português (Brasil), English, Español, Italiano, Français, Русский, 日本語 e 简体中文.
 - Portable: não instala nada; basta rodar o `.exe`.
 
 ### Linux (x64) — Ubuntu, Fedora, Arch e outras
