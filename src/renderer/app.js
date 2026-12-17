@@ -87,6 +87,7 @@ const els = {
   btnPlaylistAddQueue: $('#btn-playlist-add-queue'),
   btnPlaylistDelete: $('#btn-playlist-delete'),
   onlineGrid: $('#online-grid'),
+  onlineHint: $('#online-hint'),
 };
 
 const state = {
@@ -156,21 +157,49 @@ const EQ_RULES = [
 ];
 
 const RADIO_STATIONS = [
-  { id: 'mix',     name: 'Rádio Mix FM',        genre: 'Pop / Rock',       genreKey: 'pop',       url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/MIXFM_SAOPAULOAAC.aac' },
-  { id: 'cidade',  name: 'Rádio Cidade',        genre: 'Rock / Pop',        genreKey: 'rock',      url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/RADIOCIDADEAAC.aac' },
-  { id: 'jbfm',    name: 'JB FM',               genre: 'MPB / Adulto',      genreKey: 'mpb',       url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/JBFMAAC.aac' },
-  { id: 'nova',    name: 'NovaBrasil FM',       genre: 'MPB',               genreKey: 'mpb',       url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/NOVABRASIL_SPAAC.aac' },
-  { id: 'samba',   name: 'FM O Dia',            genre: 'Samba / Pagode',    genreKey: 'samba',     url: 'https://wz7.servidoresbrasil.com:8274/stream' },
-  { id: 'sert',    name: 'Rádio Sertaneja',     genre: 'Sertanejo',         genreKey: 'sertanejo', url: 'https://sc4s.cdn.upx.com:8067/stream' },
-  { id: 'forro',   name: 'Riacho FM',           genre: 'Forró / Sertanejo', genreKey: 'sertanejo', url: 'https://stm23.srvaudio.com.br:10974/stream' },
-  { id: 'band',    name: 'Band FM',             genre: 'Funk / Pop',        genreKey: 'funk',      url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/BANDFM_SPAAC.aac' },
-  { id: 'gospel',  name: 'MGT Gospel',          genre: 'Gospel',            genreKey: 'gospel',    url: 'https://cast.mgtradio.net/radio/8040/aac' },
-  { id: 'jovem',   name: 'Jovem Pan FM',        genre: 'Pop / Dance',       genreKey: 'eletronica',url: 'https://live.paineldj.com.br/proxy/jfloripa?mp=/stream' },
-  { id: 'lofi',    name: 'Hunter.FM Lo-Fi',     genre: 'Lo-Fi / Chill',     genreKey: 'jazz',      url: 'https://live.hunter.fm/lofi_normal' },
-  { id: 'rap',     name: 'Rádio Rap Brasil',    genre: 'Rap / Hip Hop',     genreKey: 'hiphop',    url: 'https://stream.zeno.fm/7c83b37e32quv' },
-  { id: 'reggae',  name: 'Planeta Reggae',      genre: 'Reggae',            genreKey: 'reggae',    url: 'https://stream3.svrdedicado.org:8302/stream' },
-  { id: 'class',   name: 'Antena 1',            genre: 'Clássica / Light',  genreKey: 'classica',  url: 'https://antenaone.crossradio.com.br/stream/1;' },
-  { id: 'cbn',     name: 'CBN Notícias',        genre: 'Notícias',          genreKey: 'voz',       url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/CBN_SPAAC.aac' },
+  // pop & rock
+  { id: 'mix',      group: 'Pop & Rock',              name: 'Rádio Mix FM',          genre: 'Pop / Rock',            genreKey: 'pop',        url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/MIXFM_SAOPAULOAAC.aac' },
+  { id: 'cidade',   group: 'Pop & Rock',              name: 'Rádio Cidade',          genre: 'Rock / Pop',            genreKey: 'rock',       url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/RADIOCIDADEAAC.aac' },
+  { id: 'rock89',   group: 'Pop & Rock',              name: 'Rádio Rock 89,1 FM',    genre: 'Rock',                  genreKey: 'rock',       url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/RADIO_89FM_ADP.aac?dist=site-89fm' },
+  { id: 'kiss',     group: 'Pop & Rock',              name: 'Kiss FM 92.5',          genre: 'Rock / Pop',            genreKey: 'rock',       url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/RADIO_KISSFM_ADP.aac' },
+  { id: 'classicr', group: 'Pop & Rock',              name: 'BR Classic Rock',       genre: 'Rock clássico',         genreKey: 'rock',       url: 'https://stream.zeno.fm/nbq1aq62gd0uv' },
+  { id: 'disney',   group: 'Pop & Rock',              name: 'Rádio Disney 91.3',     genre: 'Pop',                   genreKey: 'pop',        url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/DISNEY_BRA_SP.mp3' },
+  // mpb & samba
+  { id: 'jbfm',     group: 'MPB & Samba',             name: 'JB FM',                 genre: 'MPB / Adulto',          genreKey: 'mpb',        url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/JBFMAAC.aac' },
+  { id: 'nova',     group: 'MPB & Samba',             name: 'NovaBrasil FM',         genre: 'MPB',                   genreKey: 'mpb',        url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/NOVABRASIL_SPAAC.aac' },
+  { id: 'alphampb', group: 'MPB & Samba',             name: 'Alpha MPB',             genre: 'MPB',                   genreKey: 'mpb',        url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/ALPHAMPBAAC.aac' },
+  { id: 'batuta',   group: 'MPB & Samba',             name: 'Rádio Batuta MPB',      genre: 'MPB / Instrumental',    genreKey: 'mpb',        url: 'http://radioims.out.airtime.pro:8000/radioims_a' },
+  { id: 'samba',    group: 'MPB & Samba',             name: 'FM O Dia',              genre: 'Samba / Pagode',        genreKey: 'samba',      url: 'https://wz7.servidoresbrasil.com:8274/stream' },
+  { id: 'gerasamba',group: 'MPB & Samba',             name: 'Geração Samba e Pagode', genre: 'Samba / Pagode',        genreKey: 'samba',      url: 'https://stream.geracaoradios.com.br/listen/samba/radio' },
+  // sertanejo & forró
+  { id: 'sert',     group: 'Sertanejo & Forró',       name: 'Rádio Sertaneja',       genre: 'Sertanejo',             genreKey: 'sertanejo',  url: 'https://sc4s.cdn.upx.com:8067/stream' },
+  { id: 'forro',    group: 'Sertanejo & Forró',       name: 'Riacho FM',             genre: 'Forró / Sertanejo',     genreKey: 'sertanejo',  url: 'https://stm23.srvaudio.com.br:10974/stream' },
+  { id: 'buteco',   group: 'Sertanejo & Forró',       name: 'Buteco Sertanejo',      genre: 'Sertanejo',             genreKey: 'sertanejo',  url: 'https://stream.zeno.fm/6kumndewqbruv' },
+  { id: 'bhfm',     group: 'Sertanejo & Forró',       name: 'BH FM 102.1',           genre: 'Popular / Sertanejo',   genreKey: 'sertanejo',  url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/BHFMAAC.aac' },
+  { id: 'nordeste', group: 'Sertanejo & Forró',       name: 'Nordeste FM 95.3',      genre: 'Forró',                 genreKey: 'sertanejo',  url: 'https://cast.radiu.live:9988/stream' },
+  // funk, dance & rap
+  { id: 'band',     group: 'Funk, Dance & Rap',       name: 'Band FM',              genre: 'Funk / Pop',            genreKey: 'funk',       url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/BANDFM_SPAAC.aac' },
+  { id: 'furacao',  group: 'Funk, Dance & Rap',       name: 'Rádio Furacão 2000',    genre: 'Funk',                  genreKey: 'funk',       url: 'https://servidor24-1.brlogic.com:7516/live?source=website' },
+  { id: 'jovem',    group: 'Funk, Dance & Rap',       name: 'Jovem Pan FM',          genre: 'Pop / Dance',           genreKey: 'eletronica', url: 'https://live.paineldj.com.br/proxy/jfloripa?mp=/stream' },
+  { id: 'flashhits',group: 'Funk, Dance & Rap',       name: 'Flash Hits',            genre: 'Dance / Hits',          genreKey: 'eletronica', url: 'https://radio.flashhits.com.br/mp3' },
+  { id: 'dance2000',group: 'Funk, Dance & Rap',       name: 'Dance Music Anos 2000', genre: 'Dance / Eletrônica',    genreKey: 'eletronica', url: 'https://cloud1.cdnseguro.com:2190/;' },
+  { id: 'rap',      group: 'Funk, Dance & Rap',       name: 'Rádio Rap Brasil',      genre: 'Rap / Hip Hop',         genreKey: 'hiphop',     url: 'https://stream.zeno.fm/7c83b37e32quv' },
+  { id: 'rcp',      group: 'Funk, Dance & Rap',       name: 'Rádio RCP',             genre: 'Rap / Hip Hop',         genreKey: 'hiphop',     url: 'https://paineldj5.com.br:2199/proxy/rcpfm?mp=/stream' },
+  // gospel
+  { id: 'gospel',   group: 'Gospel',                  name: 'MGT Gospel',            genre: 'Gospel',                genreKey: 'gospel',     url: 'https://cast.mgtradio.net/radio/8040/aac' },
+  { id: 'melodia',  group: 'Gospel',                  name: 'Rádio Melodia 97.5',    genre: 'Gospel',                genreKey: 'gospel',     url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/MELODIAFMAAC.aac' },
+  // jazz, lo-fi & clássica
+  { id: 'lofi',     group: 'Jazz, Lo-Fi & Clássica',  name: 'Hunter.FM Lo-Fi',       genre: 'Lo-Fi / Chill',         genreKey: 'jazz',       url: 'https://live.hunter.fm/lofi_normal' },
+  { id: 'smoothjazz',group: 'Jazz, Lo-Fi & Clássica', name: 'Smooth Jazz Lounge',    genre: 'Jazz / Smooth',         genreKey: 'jazz',       url: 'https://radio4.vip-radios.fm:18060/stream-128kmp3-SmoothJazzLounge' },
+  { id: 'tropicaljazz',group: 'Jazz, Lo-Fi & Clássica',name: 'Tropical Smooth Jazz', genre: 'Jazz',                  genreKey: 'jazz',       url: 'https://servidor32-3.brlogic.com:8230/live' },
+  { id: 'class',    group: 'Jazz, Lo-Fi & Clássica',  name: 'Antena 1',              genre: 'Clássica / Light',      genreKey: 'classica',   url: 'https://antenaone.crossradio.com.br/stream/1;' },
+  { id: 'novainst', group: 'Jazz, Lo-Fi & Clássica',  name: 'Nova Instrumental',     genre: 'Instrumental / Clássica', genreKey: 'classica', url: 'https://streaming.radioempresabrasil.com.br/proxy/novainstrumental/stream' },
+  // reggae
+  { id: 'reggae',   group: 'Reggae',                  name: 'Planeta Reggae',        genre: 'Reggae',                genreKey: 'reggae',     url: 'https://stream3.svrdedicado.org:8302/stream' },
+  { id: 'reggaebr', group: 'Reggae',                  name: 'Reggae Brasil',         genre: 'Reggae',                genreKey: 'reggae',     url: 'https://casthttps.suaradionanet.net/13805/stream' },
+  // notícias
+  { id: 'cbn',      group: 'Notícias',                name: 'CBN Notícias',          genre: 'Notícias',              genreKey: 'voz',        url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/CBN_SPAAC.aac' },
+  { id: 'bandnews', group: 'Notícias',                name: 'BandNews FM',           genre: 'Notícias',              genreKey: 'voz',        url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/BANDNEWSFM_SPAAC_SC' },
 ];
 
 let audioCtx = null;
@@ -562,29 +591,45 @@ function isRadioTrack(track) {
 
 function renderOnline() {
   if (!els.onlineGrid) return;
+  if (els.onlineHint) {
+    els.onlineHint.textContent = `${RADIO_STATIONS.length} estações · clique para tocar`;
+  }
   els.onlineGrid.replaceChildren();
   const frag = document.createDocumentFragment();
   const cur = currentTrack();
+  const groups = new Map();
   for (const station of RADIO_STATIONS) {
-    const card = el('button', 'online-card');
-    card.type = 'button';
-    const isCurrent = Boolean(cur && cur.radioId === station.id);
-    const playing = isCurrent && state.playing;
-    card.classList.toggle('active', isCurrent);
-    card.classList.toggle('playing', playing);
+    const group = station.group || 'Outras';
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push(station);
+  }
+  for (const [group, stations] of groups) {
+    const section = el('section', 'online-section');
+    section.append(el('h3', 'online-section-title', group));
+    const grid = el('div', 'online-grid-inner');
+    for (const station of stations) {
+      const card = el('button', 'online-card');
+      card.type = 'button';
+      const isCurrent = Boolean(cur && cur.radioId === station.id);
+      const playing = isCurrent && state.playing;
+      card.classList.toggle('active', isCurrent);
+      card.classList.toggle('playing', playing);
 
-    const head = el('div', 'online-head');
-    head.append(el('span', 'radio-dot'), el('span', 'radio-live', 'AO VIVO'));
+      const head = el('div', 'online-head');
+      head.append(el('span', 'radio-dot'), el('span', 'radio-live', 'AO VIVO'));
 
-    const name = el('div', 'online-name', station.name);
-    const genre = el('div', 'online-genre', station.genre);
+      const name = el('div', 'online-name', station.name);
+      const genre = el('div', 'online-genre', station.genre);
 
-    const action = el('span', 'online-play');
-    action.append(icon(playing ? 'i-pause' : 'i-play'));
+      const action = el('span', 'online-play');
+      action.append(icon(playing ? 'i-pause' : 'i-play'));
 
-    card.append(head, name, genre, action);
-    card.addEventListener('click', () => playRadio(station));
-    frag.append(card);
+      card.append(head, name, genre, action);
+      card.addEventListener('click', () => playRadio(station));
+      grid.append(card);
+    }
+    section.append(grid);
+    frag.append(section);
   }
   els.onlineGrid.append(frag);
 }

@@ -53,6 +53,12 @@ ChangesAssociations=yes
 [Languages]
 Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
+Name: "italian"; MessagesFile: "compiler:Languages\Italian.isl"
+Name: "french"; MessagesFile: "compiler:Languages\French.isl"
+Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
+Name: "japanese"; MessagesFile: "compiler:Languages\Japanese.isl"
+Name: "chinesesimplified"; MessagesFile: "ChineseSimplified.isl"
 
 [CustomMessages]
 brazilianportuguese.ShortcutsTitle=Atalhos
@@ -65,6 +71,36 @@ english.ShortcutsSubtitle=Where should {#AppName} shortcuts be created?
 english.ShortcutsDesc=Select the shortcuts you want to create. You can change them later.
 english.DesktopIcon=Create a desktop shortcut
 english.StartMenuIcon=Create a Start Menu shortcut
+spanish.ShortcutsTitle=Accesos directos
+spanish.ShortcutsSubtitle=¿Dónde crear los accesos directos de {#AppName}?
+spanish.ShortcutsDesc=Seleccione los accesos directos que desea crear. Puede cambiarlos después.
+spanish.DesktopIcon=Crear acceso directo en el Escritorio
+spanish.StartMenuIcon=Crear acceso directo en el menú Inicio
+italian.ShortcutsTitle=Scorciatoie
+italian.ShortcutsSubtitle=Dove creare le scorciatoie di {#AppName}?
+italian.ShortcutsDesc=Seleziona le scorciatoie da creare. Puoi modificarle in seguito.
+italian.DesktopIcon=Crea una scorciatoia sul Desktop
+italian.StartMenuIcon=Crea una scorciatoia nel menu Start
+french.ShortcutsTitle=Raccourcis
+french.ShortcutsSubtitle=Où créer les raccourcis de {#AppName} ?
+french.ShortcutsDesc=Sélectionnez les raccourcis à créer. Vous pourrez les modifier plus tard.
+french.DesktopIcon=Créer un raccourci sur le Bureau
+french.StartMenuIcon=Créer un raccourci dans le menu Démarrer
+russian.ShortcutsTitle=Ярлыки
+russian.ShortcutsSubtitle=Где создать ярлыки {#AppName}?
+russian.ShortcutsDesc=Выберите ярлыки для создания. Их можно изменить позже.
+russian.DesktopIcon=Создать ярлык на рабочем столе
+russian.StartMenuIcon=Создать ярлык в меню «Пуск»
+japanese.ShortcutsTitle=ショートカット
+japanese.ShortcutsSubtitle={#AppName} のショートカットを作成する場所
+japanese.ShortcutsDesc=作成するショートカットを選択してください。後で変更できます。
+japanese.DesktopIcon=デスクトップにショートカットを作成
+japanese.StartMenuIcon=スタートメニューにショートカットを作成
+chinesesimplified.ShortcutsTitle=快捷方式
+chinesesimplified.ShortcutsSubtitle=在哪里创建 {#AppName} 的快捷方式？
+chinesesimplified.ShortcutsDesc=选择要创建的快捷方式，之后可以更改。
+chinesesimplified.DesktopIcon=创建桌面快捷方式
+chinesesimplified.StartMenuIcon=创建开始菜单快捷方式
 
 [Files]
 Source: "{#ProjectRoot}\release\win-unpacked\*"; DestDir: "{app}"; \

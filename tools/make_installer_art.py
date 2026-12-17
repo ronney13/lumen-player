@@ -1,5 +1,6 @@
 """Gera as imagens dos instaladores (Inno Setup e WiX) do Lumen Player."""
 
+import json
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -8,9 +9,18 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "build"
 
 BG_TOP = (10, 13, 20)
-BG_BOTTOM = (18, 22, 34)
+BG_BOTTOM = (20, 24, 38)
 VIOLET = (139, 92, 246)
 CYAN = (34, 211, 238)
+TEXT = (238, 241, 247)
+MUTED = (139, 147, 167)
+
+
+def app_version() -> str:
+    try:
+        return str(json.loads((ROOT / "package.json").read_text(encoding="utf-8")).get("version", ""))
+    except (OSError, ValueError):
+        return ""
 
 
 def font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
@@ -60,6 +70,23 @@ def wave_mark(image: Image.Image, center, height, gap_ratio=1.18, color=(255, 25
         x += bar_w + gap
 
 
+def eq_bars(image: Image.Image, box, factors, radius=3):
+    """Desenha um mini equalizador dentro de `box` (x0, y0, x1, y1)."""
+    draw = ImageDraw.Draw(image)
+    x0, y0, x1, y1 = box
+    count = len(factors)
+    gap = max(2, int((x1 - x0) * 0.035))
+    bar_w = max(2, (x1 - x0 - gap * (count - 1)) // count)
+    height = y1 - y0
+    x = x0
+    for i, factor in enumerate(factors):
+        bar_h = max(4, int(height * factor))
+        color = lerp(VIOLET, CYAN, i / max(1, count - 1)) + (215,)
+        draw.rounded_rectangle((x, y1 - bar_h, x + bar_w, y1),
+                               radius=min(radius, bar_w // 2), fill=color)
+        x += bar_w + gap
+
+
 def gradient_badge(size: int) -> Image.Image:
     badge = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     pixels = badge.load()
@@ -75,24 +102,45 @@ def gradient_badge(size: int) -> Image.Image:
     return out
 
 
+def glass_card(image: Image.Image, box, radius=12, alpha=22):
+    card = Image.new("RGBA", image.size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(card)
+    draw.rounded_rectangle(box, radius=radius, fill=(255, 255, 255, alpha),
+                           outline=(255, 255, 255, 46), width=1)
+    image.alpha_composite(card)
+
+
 def wizard_large() -> Image.Image:
     width, height = 164, 314
     image = background(width, height)
-    add_glow(image, (width * 0.85, height * 0.92), 130, VIOLET, 95)
-    add_glow(image, (width * 0.05, height * 0.1), 90, CYAN, 45)
+    add_glow(image, (width * 0.9, height * 0.95), 130, VIOLET, 100)
+    add_glow(image, (width * 0.02, height * 0.08), 90, CYAN, 48)
 
-    badge = gradient_badge(58)
-    image.alpha_composite(badge, (int(width / 2 - 29), 58))
-    wave_mark(image, (width / 2, 87), 26)
+    badge = gradient_badge(62)
+    image.alpha_composite(badge, (int(width / 2 - 31), 46))
+    wave_mark(image, (width / 2, 77), 27)
 
     draw = ImageDraw.Draw(image)
-    title = font(25, bold=True)
-    subtitle = font(12)
-    small = font(10)
-    draw.text((width / 2, 150), "Lumen", font=title, anchor="mm", fill=(238, 241, 247, 255))
-    draw.text((width / 2, 174), "PLAYER DE MÚSICA", font=small, anchor="mm", fill=(139, 147, 167, 255))
-    draw.text((width / 2, 262), "MP3 · FLAC · WAV · OGG", font=subtitle, anchor="mm", fill=(120, 128, 148, 255))
-    draw.text((width / 2, 280), "OPUS · M4A · AAC", font=subtitle, anchor="mm", fill=(120, 128, 148, 255))
+    draw.text((width / 2, 138), "Lumen", font=font(26, bold=True),
+              anchor="mm", fill=TEXT + (255,))
+    draw.text((width / 2, 160), "PLAYER DE MÚSICA", font=font(10),
+              anchor="mm", fill=MUTED + (255,))
+
+    # cartão de vidro com mini equalizador
+    card = (18, 188, width - 18, 244)
+    glass_card(image, card, radius=12, alpha=20)
+    eq_bars(image, (30, 198, width - 30, 234),
+            [0.35, 0.6, 0.85, 0.55, 1.0, 0.5, 0.75, 0.4])
+
+    draw = ImageDraw.Draw(image)
+    draw.text((width / 2, 260), "MP3 · FLAC · WAV · OGG", font=font(9),
+              anchor="mm", fill=MUTED + (255,))
+    draw.text((width / 2, 274), "OPUS · M4A · AAC", font=font(9),
+              anchor="mm", fill=MUTED + (255,))
+    version = app_version()
+    if version:
+        draw.text((width / 2, 294), f"v{version}", font=font(9),
+                  anchor="mm", fill=(110, 118, 138, 255))
     return image.convert("RGB")
 
 
@@ -114,9 +162,13 @@ def banner() -> Image.Image:
     wave_mark(image, (29, 30), 14)
     draw = ImageDraw.Draw(image)
     draw.text((54, height / 2), "Lumen Player", font=font(15, bold=True),
-              anchor="lm", fill=(238, 241, 247, 255))
-    draw.text((width - 14, height / 2), "player de música para Windows 11",
-              font=font(9), anchor="rm", fill=(139, 147, 167, 255))
+              anchor="lm", fill=TEXT + (255,))
+    right = "player de música · Windows 11"
+    version = app_version()
+    if version:
+        right = f"v{version} · {right}"
+    draw.text((width - 14, height / 2), right,
+              font=font(9), anchor="rm", fill=MUTED + (255,))
     return image.convert("RGB")
 
 
@@ -126,13 +178,20 @@ def dialog() -> Image.Image:
     add_glow(image, (width * 0.5, height * 0.35), 190, VIOLET, 80)
     add_glow(image, (width * 0.15, height * 0.95), 120, CYAN, 35)
     badge = gradient_badge(92)
-    image.alpha_composite(badge, (int(width / 2 - 46), 62))
-    wave_mark(image, (width / 2, 109), 40)
+    image.alpha_composite(badge, (int(width / 2 - 46), 52))
+    wave_mark(image, (width / 2, 99), 40)
+    glass_card(image, (width // 2 - 120, 178, width // 2 + 120, 224), radius=10, alpha=16)
+    eq_bars(image, (width // 2 - 104, 186, width // 2 + 104, 216),
+            [0.3, 0.55, 0.8, 0.5, 1.0, 0.45, 0.7, 0.35, 0.6])
     draw = ImageDraw.Draw(image)
-    draw.text((width / 2, 196), "Lumen Player", font=font(26, bold=True),
-              anchor="mm", fill=(238, 241, 247, 255))
-    draw.text((width / 2, 226), "Música leve, bonita e rápida.",
-              font=font(12), anchor="mm", fill=(139, 147, 167, 255))
+    draw.text((width / 2, 244), "Lumen Player", font=font(26, bold=True),
+              anchor="mm", fill=TEXT + (255,))
+    draw.text((width / 2, 272), "Música leve, bonita e rápida.",
+              font=font(12), anchor="mm", fill=MUTED + (255,))
+    version = app_version()
+    if version:
+        draw.text((width / 2, 292), f"v{version}", font=font(10),
+                  anchor="mm", fill=(110, 118, 138, 255))
     return image.convert("RGB")
 
 

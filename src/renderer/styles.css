@@ -1656,11 +1656,26 @@ button:focus:not(:focus-visible) {
 .online-hint { font-size: 11.5px; color: var(--faint); }
 
 .online-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 4px 18px 18px;
+  overflow-y: auto;
+}
+
+.online-section-title {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.online-grid-inner {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 10px;
-  padding: 4px 18px 18px;
-  overflow-y: auto;
 }
 
 .online-card {
