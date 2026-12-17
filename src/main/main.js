@@ -464,22 +464,12 @@ if (!gotLock) {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
 
-    // Autoatualização: ao abrir o app (inclusive pelo atalho), verifica,
-    // baixa e instala a nova versão automaticamente.
+    // Ao abrir o app (inclusive pelo atalho), verifica se há versão nova.
+    // Se houver, o renderer mostra o popup com o botão "Atualizar agora".
     if (!SMOKE_TEST && store.get('autoUpdate', true) && updater.getUrl()) {
-      setTimeout(async () => {
-        try {
-          const checked = await updater.check();
-          if (checked && checked.status === 'available') {
-            const downloaded = await updater.download();
-            if (downloaded && downloaded.status === 'ready') {
-              await updater.install();
-            }
-          }
-        } catch (err) {
-          console.error('Auto-update:', err);
-        }
-      }, 4000);
+      setTimeout(() => {
+        updater.check().catch((err) => console.error('Auto-check:', err));
+      }, 3500);
     }
   });
 

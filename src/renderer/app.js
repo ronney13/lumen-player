@@ -61,6 +61,10 @@ const els = {
   updCloseX: $('#upd-close-x'),
   updPill: $('#update-pill'),
   updPillText: $('#update-pill-text'),
+  updPopup: $('#update-popup'),
+  updPopupSub: $('#update-popup-sub'),
+  updPopupGo: $('#update-popup-go'),
+  updPopupLater: $('#update-popup-later'),
   btnUpdates: $('#btn-updates'),
 };
 
@@ -86,6 +90,8 @@ let toastTimer = null;
 let saveTimer = null;
 let seeking = false;
 let errorStreak = 0;
+const dismissedUpdateVersions = new Set();
+let updatePopupVersion = '';
 
 // --------------------------------------------------------------- áudio / EQ
 const EQ_FREQS = [60, 170, 310, 600, 1000, 3000, 6000, 12000];
@@ -779,6 +785,40 @@ function setupMediaSession() {
 }
 
 // -------------------------------------------------------------- atualizações
+function showUpdatePopup(update) {
+  if (!els.updPopup || !update || !update.info) return;
+  const version = update.info.version;
+  if (!version || dismissedUpdateVersions.has(version)) return;
+  if (els.updDialog && els.updDialog.open) return;
+  updatePopupVersion = version;
+  els.updPopupSub.textContent = `Versão ${version} pronta para instalar.`;
+  els.updPopup.classList.remove('hidden');
+}
+
+function hideUpdatePopup({ dismiss = false } = {}) {
+  if (dismiss && updatePopupVersion) dismissedUpdateVersions.add(updatePopupVersion);
+  if (els.updPopup) els.updPopup.classList.add('hidden');
+}
+
+async function updateNow() {
+  hideUpdatePopup({ dismiss: true });
+  await openUpdates();
+  if (!updateState) return;
+  if (updateState.status === 'available') {
+    if (!hasChecksum(updateState)) {
+      const installer = Object.values(updateState.info?.installers || {})[0];
+      if (installer) appApi.openExternal(installer.url);
+      return;
+    }
+    applyUpdateState(await appApi.downloadUpdate());
+  }
+  if (updateState && updateState.status === 'ready') {
+    const confirmed = window.confirm(
+      'Instalar a atualização agora?\n\nO player será fechado e reaberto automaticamente.');
+    if (confirmed) await appApi.installUpdate();
+  }
+}
+
 function applyUpdateState(update) {
   if (!update) return;
   updateState = update;
@@ -821,6 +861,15 @@ function applyUpdateState(update) {
   } else {
     els.updPill.classList.add('hidden');
   }
+
+  // Popup de "nova versão" ao abrir o app (ou quando a verificação encontra update).
+  if (status === 'available' && update.info) {
+    showUpdatePopup(update);
+  } else if (['downloading', 'ready', 'installing'].includes(status)) {
+    hideUpdatePopup();
+  } else if (status === 'up-to-date') {
+    hideUpdatePopup();
+  }
 }
 
 function hasChecksum(update) {
@@ -830,12 +879,14 @@ function hasChecksum(update) {
 }
 
 async function openUpdates() {
+  hideUpdatePopup();
   if (!els.updDialog.open) els.updDialog.showModal();
   const config = await appApi.updateConfig();
   els.updUrl.value = config.url;
   els.updAuto.checked = config.auto;
   applyUpdateState(await appApi.updateState());
-  if (config.url && (!updateState || ['idle', 'no-url', 'error'].includes(updateState.status))) {
+  if (config.url && (!updateState
+    || ['idle', 'no-url', 'error', 'up-to-date'].includes(updateState.status))) {
     applyUpdateState(await appApi.checkUpdates());
   }
 }
@@ -923,6 +974,8 @@ function bindEvents() {
   // atualizações
   els.btnUpdates.addEventListener('click', openUpdates);
   els.updPill.addEventListener('click', openUpdates);
+  els.updPopupGo.addEventListener('click', updateNow);
+  els.updPopupLater.addEventListener('click', () => hideUpdatePopup({ dismiss: true }));
   els.updCloseX.addEventListener('click', () => els.updDialog.close());
   els.updCheck.addEventListener('click', async () => {
     await saveUpdateConfig();

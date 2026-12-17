@@ -246,6 +246,19 @@
       <span>Solte para adicionar à fila</span>
     </div>
   </div>
+  <div id="update-popup" class="update-popup hidden" role="alert" aria-live="polite">
+    <div class="update-popup-head">
+      <span class="update-popup-mark"><svg class="icon"><use href="#i-download"/></svg></span>
+      <div class="update-popup-text">
+        <div class="update-popup-title">Nova versão disponível</div>
+        <div id="update-popup-sub" class="update-popup-sub">Atualize para a versão mais recente.</div>
+      </div>
+    </div>
+    <div class="update-popup-actions">
+      <button id="update-popup-later" class="btn subtle" type="button">Depois</button>
+      <button id="update-popup-go" class="btn primary" type="button">Atualizar agora</button>
+    </div>
+  </div>
   <div id="toast" class="toast hidden" role="status"></div>
 
   <dialog id="updates-dialog" class="modal">
@@ -262,7 +275,7 @@
         <input id="upd-url" type="url" placeholder="https://seu-servidor/update.json" spellcheck="false">
       </label>
       <label class="check">
-          <input id="upd-auto" type="checkbox"> Verificar e instalar atualizações automaticamente ao abrir o player
+          <input id="upd-auto" type="checkbox"> Verificar atualizações automaticamente ao abrir o player
         </label>
       <div id="upd-status" class="upd-status">Pronto para verificar.</div>
       <div id="upd-notes" class="upd-notes hidden"></div>

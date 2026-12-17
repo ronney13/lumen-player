@@ -1,6 +1,6 @@
-﻿# Lumen Player
+# Lumen Player
 
-**Lumen Player** é um player de música elegante e simples, feito em Electron. Toca suas músicas locais, sincroniza um **equalizador automático ao gênero** de cada faixa, traz **rádios online do Brasil** por estilo musical e se **atualiza sozinho** (Windows).
+**Lumen Player** é um player de música elegante e simples, feito em Electron. Toca suas músicas locais, sincroniza um **equalizador automático ao gênero** de cada faixa, traz **rádios online do Brasil** por estilo musical e avisa quando há **versão nova** (Windows).
 
 <p align="center">
   <img src="docs/screenshot.png" alt="Lumen Player - captura de tela" width="900">
@@ -20,7 +20,7 @@ O Lumen foi feito para ser bonito, leve de usar e direto ao ponto: você adicion
 - **Rádios online do Brasil** por gênero (Pop/Rock, MPB, Samba/Pagode, Sertanejo/Forró, Funk/Pop, Gospel, Pop/Dance, Lo‑Fi, Rap, Reggae, Clássica/Light, Notícias).
 - **Modo claro e escuro** com visual em vidro/blur.
 - **Atalhos**: Espaço, ←/→, Ctrl+←/→, ↑/↓, Ctrl+O, Del. Integração com teclas de mídia.
-- **Atualização automática** (Windows): ao abrir o app ele verifica, baixa, confere o SHA‑256 e instala a nova versão sozinho.
+- **Atualização automática** (Windows): ao abrir o app ele verifica se há versão nova e mostra um popup de **Nova versão disponível** com o botão **Atualizar agora** (baixa, confere o SHA‑256 e instala na hora escolhida).
 
 ## Download / Instalação
 
@@ -41,18 +41,18 @@ Baixe sempre na página de [**Releases**](https://github.com/ronney13/lumen-play
 
 | Arquivo | Para quais distros |
 |---|---|
-| `LumenPlayer-x.x.x-linux-x86_64.AppImage` | **Qualquer distro** (universal, recomendado) |
+| `LumenPlayer-x.x.x-linux-x64.AppImage` | **Qualquer distro** (universal, recomendado) |
 | `LumenPlayer-x.x.x-linux-amd64.deb` | Ubuntu, Debian, Linux Mint, Pop!_OS, Zorin… |
 | `LumenPlayer-x.x.x-linux-x86_64.rpm` | Fedora, openSUSE, RHEL… |
 | *(Arch/Manjaro)* | use o **AppImage** (universal) |
 
 **AppImage (qualquer distro):**
 ```bash
-chmod +x LumenPlayer-*-linux-x86_64.AppImage
-./LumenPlayer-*-linux-x86_64.AppImage
+chmod +x LumenPlayer-*-linux-x64.AppImage
+./LumenPlayer-*-linux-x64.AppImage
 ```
-**Ubuntu/Debian:** `sudo apt install ./LumenPlayer-*-linux-amd64.deb`  
-**Fedora:** `sudo dnf install ./LumenPlayer-*-linux-x86_64.rpm`  
+**Ubuntu/Debian:** `sudo apt install ./LumenPlayer-*-linux-amd64.deb`
+**Fedora:** `sudo dnf install ./LumenPlayer-*-linux-x86_64.rpm`
 **Arch/Manjaro:** use o AppImage (universal).
 
 > Nota: a atualização automática in-app é focada no Windows. No Linux, atualize baixando a nova versão pela página de Releases.
@@ -63,16 +63,17 @@ Abra o Lumen → menu **Atualizações** → **Definir como padrão** (ou Config
 
 ## Atualização automática (Windows)
 
-Manifesto: `https://github.com/ronney13/lumen-player/releases/latest/download/update.json`  
-Ao abrir o Lumen (pelo atalho), se houver versão nova ele baixa, valida o SHA‑256 e instala sozinho. Basta publicar uma nova Release para todos atualizarem.
+Manifesto: `https://github.com/ronney13/lumen-player/releases/latest/download/update.json`
+
+Ao abrir o Lumen (pelo atalho), ele consulta o manifesto: se houver versão nova, aparece um popup de **Nova versão disponível** com o botão **Atualizar agora** (ou clique no aviso de atualização na barra do topo / em **Atualizações** na lateral). O app baixa o instalador, valida o SHA‑256 e instala, reabrindo o player. Basta publicar uma nova Release para todos receberem o aviso.
 
 ## Publicar uma nova versão (automático)
 
 1. Aumente a `version` no `package.json` e faça commit/push.
 2. Crie e envie a tag:
    ```bash
-   git tag v1.2.0
-   git push origin v1.2.0
+   git tag v1.3.0
+   git push origin v1.3.0
    ```
 3. O GitHub Actions compila no **Windows** (EXE+MSI+Portable) e no **Linux** (AppImage+deb+rpm) e publica tudo na Release automaticamente. (Também dá para rodar em **Actions → Release → Run workflow**.)
 
