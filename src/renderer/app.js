@@ -1,0 +1,1073 @@
+'use strict';
+
+/* =====================================================================
+   Lumen Player - interface (renderer)
+   ===================================================================== */
+
+const $ = (selector) => document.querySelector(selector);
+const appApi = window.api;
+const audio = $('#audio');
+
+const els = {
+  // lista
+  list: $('#track-list'),
+  header: $('#track-header'),
+  empty: $('#empty'),
+  search: $('#search'),
+  clear: $('#btn-clear'),
+  count: $('#track-count'),
+  statDuration: $('#stat-duration'),
+  statArtists: $('#stat-artists'),
+  // destaque / barra
+  heroTitle: $('#hero-title'),
+  heroSub: $('#hero-sub'),
+  heroCover: $('#hero-cover-img'),
+  heroNote: $('#hero-note'),
+  heroEq: $('#hero-eq'),
+  barTitle: $('#bar-title'),
+  barArtist: $('#bar-artist'),
+  barCover: $('#bar-cover-img'),
+  barNote: $('#bar-note'),
+  // transporte
+  play: $('#btn-play'),
+  prev: $('#btn-prev'),
+  next: $('#btn-next'),
+  shuffle: $('#btn-shuffle'),
+  repeat: $('#btn-repeat'),
+  seek: $('#seek'),
+  timeNow: $('#time-now'),
+  timeTotal: $('#time-total'),
+  volume: $('#volume'),
+  mute: $('#btn-mute'),
+  // ações
+  addFiles: $('#btn-add-files'),
+  addFolder: $('#btn-add-folder'),
+  version: $('#version'),
+  drop: $('#drop-overlay'),
+  toast: $('#toast'),
+  theme: $('#btn-theme'),
+  defaultApp: $('#btn-default-app'),
+  // atualizações
+  updDialog: $('#updates-dialog'),
+  updCurrent: $('#upd-current'),
+  updUrl: $('#upd-url'),
+  updAuto: $('#upd-auto'),
+  updStatus: $('#upd-status'),
+  updNotes: $('#upd-notes'),
+  updProgress: $('#upd-progress'),
+  updProgressFill: $('#upd-progress-fill'),
+  updCheck: $('#upd-check'),
+  updInstall: $('#upd-install'),
+  updCloseX: $('#upd-close-x'),
+  updPill: $('#update-pill'),
+  updPillText: $('#update-pill-text'),
+  btnUpdates: $('#btn-updates'),
+};
+
+const state = {
+  tracks: [],
+  index: -1,
+  selected: -1,
+  playing: false,
+  shuffle: false,
+  repeat: 'off',
+  query: '',
+  volume: 0.8,
+  muted: false,
+  theme: 'dark',
+  eqPreset: 'auto',
+  cover: null,
+  coverCache: new Map(),
+};
+
+let info = { name: 'Lumen Player', version: '1.0.0' };
+let updateState = null;
+let toastTimer = null;
+let saveTimer = null;
+let seeking = false;
+let errorStreak = 0;
+
+// --------------------------------------------------------------- áudio / EQ
+const EQ_FREQS = [60, 170, 310, 600, 1000, 3000, 6000, 12000];
+const EQ_PRESETS = {
+  flat:      { label: 'Flat',                 gains: [0, 0, 0, 0, 0, 0, 0, 0] },
+  pop:       { label: 'Pop',                  gains: [-1, 2, 4, 4, 2, 0, -1, -1] },
+  rock:      { label: 'Rock',                 gains: [4, 3, 1, -1, -1, 1, 3, 4] },
+  mpb:       { label: 'MPB',                  gains: [1, 1, 2, 2, 1, 1, 2, 2] },
+  samba:     { label: 'Samba / Pagode',       gains: [3, 4, 2, 0, -1, 0, 2, 3] },
+  sertanejo: { label: 'Sertanejo / Forró',    gains: [3, 2, 1, 1, 0, 1, 2, 3] },
+  funk:      { label: 'Funk',                 gains: [6, 5, 2, 0, -1, 0, 2, 3] },
+  eletronica:{ label: 'Eletrônica / Dance',   gains: [5, 4, 1, 0, -1, 1, 3, 4] },
+  hiphop:    { label: 'Hip Hop / Rap',        gains: [5, 4, 1, 0, -1, 1, 2, 3] },
+  jazz:      { label: 'Jazz / Lo-Fi',         gains: [2, 1, 0, 2, 2, 1, 2, 2] },
+  classica:  { label: 'Clássica',             gains: [3, 2, 0, 0, 0, 0, 2, 3] },
+  gospel:    { label: 'Gospel',               gains: [1, 1, 2, 3, 2, 1, 1, 2] },
+  reggae:    { label: 'Reggae',               gains: [4, 3, 0, -1, 0, 1, 2, 3] },
+  metal:     { label: 'Metal',                gains: [5, 4, 1, -1, 0, 2, 4, 5] },
+  voz:       { label: 'Voz / Notícias',       gains: [-2, -1, 1, 4, 4, 2, 0, -2] },
+};
+const EQ_RULES = [
+  ['sertanejo', /sertanej|moda de viola|arrocha|piseiro|forr[oó]|xote|bai[aã]o|vaquejada/],
+  ['samba', /samba|pagode|ax[eé]|carnaval/],
+  ['funk', /funk|trap brasil|mandel[aã]o|brega funk/],
+  ['eletronica', /electro|eletr[oô]nica|dance|house|techno|trance|edm|drum.?n.?bass|dubstep/],
+  ['hiphop', /hip.?hop|rap|r&b|rnb|soul|trap/],
+  ['rock', /rock|punk|grunge|indie|alternative/],
+  ['metal', /metal|hardcore/],
+  ['jazz', /jazz|blues|lo-?fi|chill|bossa/],
+  ['classica', /cl[aá]ssic|erudit|orchestra|symphon|piano|instrumental/],
+  ['gospel', /gospel|crist|louvor|cat[oó]lic|evang[eé]lic|worship/],
+  ['reggae', /reggae|ska/],
+  ['mpb', /mpb|musica popular|m[uú]sica brasileira/],
+  ['pop', /pop|top 40|hits|teen|k-?pop/],
+  ['voz', /not[ií]cia|news|talk|podcast|radio jornal|entrevista|esporte/],
+];
+
+const RADIO_STATIONS = [
+  { id: 'mix',     name: 'Rádio Mix FM',        genre: 'Pop / Rock',       genreKey: 'pop',       url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/MIXFM_SAOPAULOAAC.aac' },
+  { id: 'cidade',  name: 'Rádio Cidade',        genre: 'Rock / Pop',        genreKey: 'rock',      url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/RADIOCIDADEAAC.aac' },
+  { id: 'jbfm',    name: 'JB FM',               genre: 'MPB / Adulto',      genreKey: 'mpb',       url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/JBFMAAC.aac' },
+  { id: 'nova',    name: 'NovaBrasil FM',       genre: 'MPB',               genreKey: 'mpb',       url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/NOVABRASIL_SPAAC.aac' },
+  { id: 'samba',   name: 'FM O Dia',            genre: 'Samba / Pagode',    genreKey: 'samba',     url: 'https://wz7.servidoresbrasil.com:8274/stream' },
+  { id: 'sert',    name: 'Rádio Sertaneja',     genre: 'Sertanejo',         genreKey: 'sertanejo', url: 'https://sc4s.cdn.upx.com:8067/stream' },
+  { id: 'forro',   name: 'Riacho FM',           genre: 'Forró / Sertanejo', genreKey: 'sertanejo', url: 'https://stm23.srvaudio.com.br:10974/stream' },
+  { id: 'band',    name: 'Band FM',             genre: 'Funk / Pop',        genreKey: 'funk',      url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/BANDFM_SPAAC.aac' },
+  { id: 'gospel',  name: 'MGT Gospel',          genre: 'Gospel',            genreKey: 'gospel',    url: 'https://cast.mgtradio.net/radio/8040/aac' },
+  { id: 'jovem',   name: 'Jovem Pan FM',        genre: 'Pop / Dance',       genreKey: 'eletronica',url: 'https://live.paineldj.com.br/proxy/jfloripa?mp=/stream' },
+  { id: 'lofi',    name: 'Hunter.FM Lo-Fi',     genre: 'Lo-Fi / Chill',     genreKey: 'jazz',      url: 'https://live.hunter.fm/lofi_normal' },
+  { id: 'rap',     name: 'Rádio Rap Brasil',    genre: 'Rap / Hip Hop',     genreKey: 'hiphop',    url: 'https://stream.zeno.fm/7c83b37e32quv' },
+  { id: 'reggae',  name: 'Planeta Reggae',      genre: 'Reggae',            genreKey: 'reggae',    url: 'https://stream3.svrdedicado.org:8302/stream' },
+  { id: 'class',   name: 'Antena 1',            genre: 'Clássica / Light',  genreKey: 'classica',  url: 'https://antenaone.crossradio.com.br/stream/1;' },
+  { id: 'cbn',     name: 'CBN Notícias',        genre: 'Notícias',          genreKey: 'voz',       url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/CBN_SPAAC.aac' },
+];
+
+let audioCtx = null;
+let sourceNode = null;
+let eqFilters = [];
+let analyser = null;
+let eqAnimFrame = null;
+
+// ------------------------------------------------------------------- tema
+function applyTheme(theme, { persist = true } = {}) {
+  state.theme = theme === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = state.theme;
+  const meta = document.querySelector('meta[name="color-scheme"]');
+  if (meta) meta.setAttribute('content', state.theme === 'light' ? 'light dark' : 'dark light');
+  const iconName = state.theme === 'light' ? 'i-moon' : 'i-sun';
+  const use = els.theme.querySelector('use');
+  if (use) use.setAttribute('href', `#${iconName}`);
+  const label = state.theme === 'light' ? 'Ativar modo escuro' : 'Ativar modo claro';
+  els.theme.title = label;
+  els.theme.setAttribute('aria-label', label);
+  appApi.setTheme(state.theme).catch(() => {});
+  if (persist) persistSoon();
+}
+
+function toggleTheme() {
+  applyTheme(state.theme === 'light' ? 'dark' : 'light');
+}
+
+// ------------------------------------------------------------------ utils
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function icon(name, className = 'icon') {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', className);
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', `#${name}`);
+  svg.append(use);
+  return svg;
+}
+
+function fmtTime(seconds) {
+  let total = Number(seconds);
+  if (!Number.isFinite(total) || total < 0) total = 0;
+  total = Math.round(total);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return h
+    ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+    : `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function setFill(range, percent) {
+  range.style.setProperty('--fill', `${Math.max(0, Math.min(100, percent))}%`);
+}
+
+function showToast(message) {
+  els.toast.textContent = message;
+  els.toast.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => els.toast.classList.add('hidden'), 3200);
+}
+
+function currentTrack() {
+  return state.tracks[state.index] || null;
+}
+
+// --------------------------------------------------------------- playlist
+function renderStats() {
+  const total = state.tracks.reduce((sum, track) => sum + (track.duration || 0), 0);
+  const artists = new Set(
+    state.tracks.map((track) => (track.artist || '').trim().toLowerCase()).filter(Boolean),
+  );
+  els.count.textContent = String(state.tracks.length);
+  els.statDuration.textContent = total >= 3600
+    ? `${Math.round(total / 3600)} h`
+    : `${Math.round(total / 60)} min`;
+  els.statArtists.textContent = String(artists.size);
+}
+
+function createTrackRow(track, index) {
+  const row = el('div', 'track');
+  row.dataset.index = String(index);
+  row.setAttribute('role', 'option');
+  row.setAttribute('aria-selected', index === state.index ? 'true' : 'false');
+  if (index === state.index) row.classList.add('active');
+  if (index === state.selected) row.classList.add('selected');
+
+  const num = el('div', 'track-num');
+  num.append(
+    el('span', 'num-text', String(index + 1).padStart(2, '0')),
+    icon(index === state.index && state.playing ? 'i-pause' : 'i-play', 'icon num-icon'),
+  );
+  num.addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (index === state.index) togglePlay();
+    else playIndex(index);
+  });
+
+  const trackInfo = el('div', 'track-info');
+  trackInfo.append(
+    el('div', 'track-title', track.title || 'Sem título'),
+    el('div', 'track-artist', track.artist || 'Artista desconhecido'),
+  );
+
+  const album = el('div', 'track-album', track.album || '—');
+  const duration = el('div', 'track-duration', fmtTime(track.duration));
+
+  const remove = el('button', 'row-remove');
+  remove.type = 'button';
+  remove.title = 'Remover da fila';
+  remove.append(icon('i-close'));
+  remove.addEventListener('click', (event) => {
+    event.stopPropagation();
+    removeTrack(index);
+  });
+
+  row.append(num, trackInfo, album, duration, remove);
+  row.addEventListener('click', () => {
+    state.selected = index;
+    renderList();
+  });
+  row.addEventListener('dblclick', () => playIndex(index));
+  return row;
+}
+
+function renderList() {
+  const query = state.query.trim().toLowerCase();
+  const fragment = document.createDocumentFragment();
+  state.tracks.forEach((track, index) => {
+    if (query) {
+      const haystack = `${track.title} ${track.artist} ${track.album}`.toLowerCase();
+      if (!haystack.includes(query)) return;
+    }
+    fragment.append(createTrackRow(track, index));
+  });
+  els.list.replaceChildren(fragment);
+  const empty = state.tracks.length === 0;
+  els.empty.classList.toggle('hidden', !empty);
+  els.list.classList.toggle('hidden', empty);
+  els.header.classList.toggle('hidden', empty);
+}
+
+function renderNowPlaying() {
+  const track = currentTrack();
+  els.heroTitle.textContent = track ? track.title : 'Nada tocando';
+  els.heroSub.textContent = track
+    ? ([track.artist, track.album, track.genre].filter(Boolean).join(' · ') || 'Lumen Player')
+    : 'Adicione músicas para começar';
+  els.barTitle.textContent = track ? track.title : 'Nada tocando';
+  els.barArtist.textContent = track
+    ? (track.artist || (isRadioTrack(track) ? 'Rádio online' : 'Artista desconhecido'))
+    : 'Lumen Player';
+  document.title = track ? `${track.title} · Lumen Player` : 'Lumen Player';
+  els.heroEq.classList.toggle('paused', !state.playing);
+  els.play.querySelector('use').setAttribute('href', state.playing ? '#i-pause' : '#i-play');
+  els.play.title = state.playing ? 'Pausar (Espaço)' : 'Reproduzir (Espaço)';
+
+  for (const [image, note] of [
+    [els.heroCover, els.heroNote],
+    [els.barCover, els.barNote],
+  ]) {
+    if (state.cover) {
+      image.src = state.cover;
+      image.classList.remove('hidden');
+      note.classList.add('hidden');
+    } else {
+      image.removeAttribute('src');
+      image.classList.add('hidden');
+      note.classList.remove('hidden');
+    }
+  }
+  updateMediaSession(track);
+}
+
+function renderAll() {
+  renderList();
+  renderNowPlaying();
+  renderStats();
+  renderRadios();
+}
+
+// ------------------------------------------------------------------ capas
+async function loadCover(track) {
+  if (!track) return;
+  let cover = state.coverCache.get(track.path);
+  if (cover === undefined) {
+    cover = await appApi.getCover(track.path);
+    state.coverCache.set(track.path, cover);
+  }
+  if (currentTrack() !== track) return;
+  state.cover = cover;
+  renderNowPlaying();
+}
+
+// ------------------------------------------------------------ equalizador
+function ensureAudioGraph() {
+  if (audioCtx) return;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  audioCtx = new Ctx();
+  sourceNode = audioCtx.createMediaElementSource(audio);
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 64;
+  eqFilters = EQ_FREQS.map((freq, i) => {
+    const f = audioCtx.createBiquadFilter();
+    if (i === 0) f.type = 'lowshelf';
+    else if (i === EQ_FREQS.length - 1) f.type = 'highshelf';
+    else { f.type = 'peaking'; f.Q.value = 1.05; }
+    f.frequency.value = freq;
+    f.gain.value = 0;
+    return f;
+  });
+  let node = sourceNode;
+  for (const f of eqFilters) { node.connect(f); node = f; }
+  node.connect(analyser);
+  analyser.connect(audioCtx.destination);
+}
+
+async function resumeAudioGraph() {
+  ensureAudioGraph();
+  if (audioCtx && audioCtx.state === 'suspended') {
+    try { await audioCtx.resume(); } catch { /* ignore */ }
+  }
+}
+
+function detectGenreKey(track) {
+  if (!track) return 'flat';
+  if (track.genreKey && EQ_PRESETS[track.genreKey]) return track.genreKey;
+  const text = (`${track.genre || ''} ${track.title || ''} ${track.artist || ''} ${track.album || ''}`).toLowerCase();
+  for (const [key, re] of EQ_RULES) {
+    if (re.test(text)) return key;
+  }
+  return 'flat';
+}
+
+function applyEqPreset(key, { label, reason } = {}) {
+  const track = currentTrack();
+  const canUseGraph = Boolean(track && !isRadioTrack(track));
+  if (canUseGraph) ensureAudioGraph();
+  const preset = EQ_PRESETS[key] || EQ_PRESETS.flat;
+  if (eqFilters.length) {
+    eqFilters.forEach((f, i) => { f.gain.value = (preset.gains[i] || 0); });
+  }
+  if (els.eqGenre) els.eqGenre.textContent = preset.label;
+  if (els.eqStatus) {
+    const why = reason || (key === 'flat' ? 'Som neutro.' : `Preset ${preset.label} ativo.`);
+    const radioNote = (track && isRadioTrack(track))
+      ? ' (rádio online: equalização visual; áudio original preservado)'
+      : '';
+    els.eqStatus.textContent = why + radioNote;
+  }
+  drawEqBars();
+}
+
+function syncEqualizer() {
+  const track = currentTrack();
+  if (state.eqPreset && state.eqPreset !== 'auto') {
+    const preset = EQ_PRESETS[state.eqPreset] || EQ_PRESETS.flat;
+    applyEqPreset(state.eqPreset, { reason: `Preset manual: ${preset.label}.` });
+    return;
+  }
+  const key = detectGenreKey(track);
+  const preset = EQ_PRESETS[key] || EQ_PRESETS.flat;
+  const g = (track && track.genre) ? ` · gênero: ${track.genre}` : '';
+  const reason = track
+    ? (key === 'flat'
+      ? `Gênero não identificado${g}. Usando som neutro.`
+      : `Automático: ${preset.label}${g}.`)
+    : 'Automático: pronto para sincronizar com o gênero da música.';
+  applyEqPreset(key, { reason });
+}
+
+function drawEqBars() {
+  if (!els.eqBars) return;
+  const bars = [...els.eqBars.querySelectorAll('span')];
+  if (!bars.length) return;
+  const draw = () => {
+    if (!analyser || !state.playing) {
+      bars.forEach((b, i) => { b.style.height = `${10 + (i % 3) * 4}px`; });
+      eqAnimFrame = null;
+      return;
+    }
+    const data = new Uint8Array(analyser.frequencyBinCount);
+    analyser.getByteFrequencyData(data);
+    const step = Math.max(1, Math.floor(data.length / bars.length));
+    bars.forEach((b, i) => {
+      const start = i * step;
+      let sum = 0;
+      for (let j = 0; j < step && (start + j) < data.length; j++) sum += data[start + j];
+      const v = sum / step / 255;
+      b.style.height = `${8 + Math.round(v * 100)}%`;
+    });
+    eqAnimFrame = requestAnimationFrame(draw);
+  };
+  if (eqAnimFrame) cancelAnimationFrame(eqAnimFrame);
+  if (state.playing) eqAnimFrame = requestAnimationFrame(draw);
+  else draw();
+}
+
+// ------------------------------------------------------------------ rádios
+function isRadioTrack(track) {
+  return Boolean(track && track.isRadio);
+}
+
+function renderRadios() {
+  if (!els.radioList) return;
+  els.radioList.replaceChildren();
+  const frag = document.createDocumentFragment();
+  for (const station of RADIO_STATIONS) {
+    const btn = el('button', 'radio-item');
+    btn.type = 'button';
+    btn.dataset.stationId = station.id;
+    const cur = currentTrack();
+    if (cur && cur.radioId === station.id) btn.classList.add('active');
+    const dot = el('span', 'radio-dot');
+    const meta = el('div', 'radio-meta');
+    meta.append(el('div', 'radio-name', station.name), el('div', 'radio-genre', station.genre));
+    const live = el('span', 'radio-live', 'AO VIVO');
+    btn.append(dot, meta, live);
+    btn.addEventListener('click', () => playRadio(station));
+    frag.append(btn);
+  }
+  els.radioList.append(frag);
+}
+
+function playRadio(station) {
+  if (!station) return;
+  let index = state.tracks.findIndex((t) => t.radioId === station.id);
+  if (index === -1) {
+    const track = {
+      path: `radio:${station.id}`,
+      url: station.url,
+      title: station.name,
+      artist: 'Rádio online',
+      album: station.genre,
+      duration: 0,
+      ext: 'radio',
+      genre: station.genre,
+      genreKey: station.genreKey,
+      isRadio: true,
+      radioId: station.id,
+    };
+    state.tracks.push(track);
+    index = state.tracks.length - 1;
+  }
+  playIndex(index);
+  showToast(`Tocando ${station.name}`);
+}
+
+// ------------------------------------------------------------- reprodução
+function playIndex(index, { autoplay = true } = {}) {
+  const track = state.tracks[index];
+  if (!track) return;
+  state.index = index;
+  state.selected = index;
+  state.cover = null;
+  audio.src = track.url;
+  audio.load();
+  syncEqualizer();
+  if (autoplay) {
+    if (!isRadioTrack(track)) resumeAudioGraph();
+    audio.play().catch(() => { /* o evento error trata */ });
+  }
+  renderAll();
+  renderRadios();
+  loadCover(track);
+  persistSoon();
+}
+
+function togglePlay() {
+  if (!currentTrack()) {
+    if (state.tracks.length) playIndex(Math.max(0, state.index));
+    else addFiles();
+    return;
+  }
+  if (audio.paused) {
+    if (!isRadioTrack(currentTrack())) resumeAudioGraph();
+    audio.play().catch(() => { /* o evento error trata */ });
+  } else {
+    audio.pause();
+  }
+}
+
+function randomIndex() {
+  if (state.tracks.length <= 1) return 0;
+  let index = state.index;
+  while (index === state.index) {
+    index = Math.floor(Math.random() * state.tracks.length);
+  }
+  return index;
+}
+
+function next(auto = false) {
+  if (!state.tracks.length) return;
+  if (state.shuffle) {
+    playIndex(randomIndex());
+    return;
+  }
+  const last = state.index >= state.tracks.length - 1;
+  if (last && auto && state.repeat === 'off') {
+    audio.pause();
+    return;
+  }
+  playIndex(last ? 0 : state.index + 1);
+}
+
+function prev() {
+  if (!state.tracks.length) return;
+  if (audio.currentTime > 3) {
+    audio.currentTime = 0;
+    return;
+  }
+  if (state.shuffle) {
+    playIndex(randomIndex());
+    return;
+  }
+  playIndex(state.index <= 0 ? state.tracks.length - 1 : state.index - 1);
+}
+
+function onEnded() {
+  if (state.repeat === 'one') {
+    audio.currentTime = 0;
+    audio.play().catch(() => {});
+    return;
+  }
+  next(true);
+}
+
+function seekBy(seconds) {
+  if (!currentTrack()) return;
+  const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+  audio.currentTime = Math.max(0, Math.min(duration, audio.currentTime + seconds));
+}
+
+function updateProgress() {
+  if (seeking) return;
+  const track = currentTrack();
+  const live = isRadioTrack(track) && !Number.isFinite(audio.duration);
+  const duration = (!live && Number.isFinite(audio.duration))
+    ? audio.duration
+    : (track ? track.duration : 0);
+  const position = audio.currentTime || 0;
+  els.timeNow.textContent = fmtTime(position);
+  els.timeTotal.textContent = live ? 'AO VIVO' : fmtTime(duration);
+  const fraction = duration ? position / duration : 0;
+  els.seek.value = live ? '0' : String(Math.round(fraction * 1000));
+  setFill(els.seek, live ? 0 : fraction * 100);
+  if (!live) updatePositionState(duration, position);
+}
+
+function applyVolume(value, { mute = null } = {}) {
+  const volume = Math.max(0, Math.min(1, Number(value) || 0));
+  state.volume = volume;
+  audio.volume = volume;
+  if (mute !== null) state.muted = Boolean(mute);
+  audio.muted = state.muted;
+  els.volume.value = String(Math.round(volume * 100));
+  setFill(els.volume, volume * 100);
+  els.mute.querySelector('use').setAttribute(
+    'href', state.muted || volume === 0 ? '#i-mute' : '#i-volume',
+  );
+  persistSoon();
+}
+
+function syncShuffle() {
+  els.shuffle.classList.toggle('on', state.shuffle);
+}
+
+function syncRepeat() {
+  els.repeat.classList.toggle('on', state.repeat !== 'off');
+  els.repeat.querySelector('use').setAttribute(
+    'href', state.repeat === 'one' ? '#i-repeat-one' : '#i-repeat',
+  );
+  els.repeat.title = state.repeat === 'off'
+    ? 'Repetir: desligado'
+    : state.repeat === 'all' ? 'Repetir: fila' : 'Repetir: faixa atual';
+}
+
+function toggleShuffle() {
+  state.shuffle = !state.shuffle;
+  syncShuffle();
+  persistSoon();
+  showToast(state.shuffle ? 'Aleatório ligado' : 'Aleatório desligado');
+}
+
+function cycleRepeat() {
+  state.repeat = state.repeat === 'off' ? 'all'
+    : state.repeat === 'all' ? 'one' : 'off';
+  syncRepeat();
+  persistSoon();
+}
+
+// ----------------------------------------------------------- biblioteca
+async function addFiles() {
+  await addPaths(await appApi.pickFiles());
+}
+
+async function addFolder() {
+  const folder = await appApi.pickFolder();
+  if (folder) await addPaths([folder]);
+}
+
+async function addPaths(paths) {
+  if (!paths || !paths.length) return;
+  const files = await appApi.expandPaths(paths);
+  if (!files.length) {
+    showToast('Nenhum arquivo de áudio encontrado.');
+    return;
+  }
+  const known = new Set(state.tracks.map((track) => track.path.toLowerCase()));
+  const fresh = files.filter((file) => !known.has(file.toLowerCase()));
+  if (!fresh.length) {
+    showToast('Essas músicas já estão na fila.');
+    return;
+  }
+  showToast(`Lendo ${fresh.length} música(s)…`);
+  const tracks = await appApi.readMetadata(fresh);
+  state.tracks.push(...tracks);
+  renderAll();
+  persistSoon();
+  showToast(`${tracks.length} música(s) adicionada(s).`);
+}
+
+function removeTrack(index) {
+  if (index < 0 || index >= state.tracks.length) return;
+  const wasCurrent = index === state.index;
+  state.tracks.splice(index, 1);
+  if (wasCurrent) {
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
+    state.index = Math.min(index, state.tracks.length - 1);
+    state.cover = null;
+    if (state.index >= 0) {
+      const track = state.tracks[state.index];
+      audio.src = track.url;
+      loadCover(track);
+    }
+  } else if (index < state.index) {
+    state.index -= 1;
+  }
+  if (state.selected >= state.tracks.length) state.selected = -1;
+  renderAll();
+  persistSoon();
+}
+
+function clearAll() {
+  if (!state.tracks.length) return;
+  if (!window.confirm('Limpar toda a fila de reprodução?')) return;
+  audio.pause();
+  audio.removeAttribute('src');
+  audio.load();
+  state.tracks = [];
+  state.index = -1;
+  state.selected = -1;
+  state.cover = null;
+  renderAll();
+  persist();
+}
+
+// ------------------------------------------------------------ persistência
+function persistSoon() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(persist, 400);
+}
+
+function persist() {
+  appApi.saveSettings({
+    playlist: state.tracks,
+    index: state.index,
+    volume: state.volume,
+    muted: state.muted,
+    shuffle: state.shuffle,
+    repeat: state.repeat,
+    theme: state.theme,
+    eqPreset: state.eqPreset,
+  }).catch(() => {});
+}
+
+// ------------------------------------------------------- media session
+function updateMediaSession(track) {
+  if (!('mediaSession' in navigator)) return;
+  if (!track) {
+    navigator.mediaSession.metadata = null;
+    return;
+  }
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: track.title || '',
+      artist: track.artist || '',
+      album: track.album || '',
+      artwork: state.cover ? [{ src: state.cover, sizes: '512x512' }] : [],
+    });
+  } catch {
+    /* metadados inválidos: ignora */
+  }
+}
+
+function updatePositionState(duration, position) {
+  if (!('mediaSession' in navigator)
+    || typeof navigator.mediaSession.setPositionState !== 'function') return;
+  if (!(duration > 0)) return;
+  try {
+    navigator.mediaSession.setPositionState({
+      duration,
+      position: Math.min(position, duration),
+      playbackRate: audio.playbackRate || 1,
+    });
+  } catch {
+    /* posição inválida: ignora */
+  }
+}
+
+function setupMediaSession() {
+  if (!('mediaSession' in navigator)) return;
+  const handlers = {
+    play: () => audio.play().catch(() => {}),
+    pause: () => audio.pause(),
+    previoustrack: prev,
+    nexttrack: () => next(),
+    seekto: (details) => {
+      if (Number.isFinite(details.seekTime)) audio.currentTime = details.seekTime;
+    },
+  };
+  for (const [action, handler] of Object.entries(handlers)) {
+    try {
+      navigator.mediaSession.setActionHandler(action, handler);
+    } catch {
+      /* ação não suportada */
+    }
+  }
+}
+
+// -------------------------------------------------------------- atualizações
+function applyUpdateState(update) {
+  if (!update) return;
+  updateState = update;
+  const status = update.status;
+  els.updCurrent.textContent = update.currentVersion || info.version;
+
+  const labels = {
+    'idle': 'Pronto para verificar.',
+    'no-url': 'Configure o servidor de atualizações abaixo.',
+    'checking': 'Procurando atualizações…',
+    'up-to-date': `Você está na versão mais recente (${update.currentVersion || info.version}).`,
+    'available': update.info ? `Nova versão disponível: ${update.info.version}` : 'Nova versão disponível.',
+    'downloading': `Baixando… ${Math.round((update.progress || 0) * 100)}%`,
+    'ready': 'Atualização baixada e pronta para instalar.',
+    'installing': 'Instalando… o player vai fechar e abrir de novo.',
+    'error': `Erro: ${update.error || 'falha desconhecida'}`,
+  };
+  els.updStatus.textContent = labels[status] || '';
+
+  const notes = update.info && update.info.notes ? update.info.notes : '';
+  els.updNotes.textContent = notes;
+  els.updNotes.classList.toggle('hidden', !notes);
+
+  const showProgress = status === 'downloading' || status === 'ready';
+  els.updProgress.classList.toggle('hidden', !showProgress);
+  els.updProgressFill.style.width = `${Math.round((update.progress || 0) * 100)}%`;
+
+  els.updCheck.disabled = ['checking', 'downloading', 'installing'].includes(status);
+  els.updInstall.classList.toggle('hidden', !['available', 'ready'].includes(status));
+  if (status === 'available') {
+    els.updInstall.textContent = hasChecksum(update) ? 'Baixar e instalar' : 'Abrir download';
+  } else if (status === 'ready') {
+    els.updInstall.textContent = 'Instalar e reiniciar';
+  }
+
+  const pillVisible = ['available', 'downloading', 'ready'].includes(status) && update.info;
+  if (pillVisible) {
+    els.updPillText.textContent = `Nova versão ${update.info.version}`;
+    els.updPill.classList.remove('hidden');
+  } else {
+    els.updPill.classList.add('hidden');
+  }
+}
+
+function hasChecksum(update) {
+  if (!update || !update.info) return false;
+  return Object.values(update.info.installers || {})
+    .some((installer) => Boolean(installer.sha256));
+}
+
+async function openUpdates() {
+  if (!els.updDialog.open) els.updDialog.showModal();
+  const config = await appApi.updateConfig();
+  els.updUrl.value = config.url;
+  els.updAuto.checked = config.auto;
+  applyUpdateState(await appApi.updateState());
+  if (config.url && (!updateState || ['idle', 'no-url', 'error'].includes(updateState.status))) {
+    applyUpdateState(await appApi.checkUpdates());
+  }
+}
+
+async function saveUpdateConfig() {
+  return appApi.setUpdateConfig({
+    url: els.updUrl.value.trim(),
+    auto: els.updAuto.checked,
+  });
+}
+
+// ----------------------------------------------------------------- eventos
+function bindEvents() {
+  audio.addEventListener('play', () => {
+    state.playing = true;
+    renderNowPlaying();
+    renderList();
+    renderRadios();
+    drawEqBars();
+  });
+  audio.addEventListener('pause', () => {
+    state.playing = false;
+    renderNowPlaying();
+    renderList();
+    drawEqBars();
+  });
+  audio.addEventListener('timeupdate', updateProgress);
+  audio.addEventListener('loadedmetadata', () => {
+    const track = currentTrack();
+    if (track && !(track.duration > 0)
+      && Number.isFinite(audio.duration) && audio.duration > 0) {
+      track.duration = audio.duration;
+      renderStats();
+      persistSoon();
+    }
+    updateProgress();
+  });
+  audio.addEventListener('ended', onEnded);
+  audio.addEventListener('playing', () => { errorStreak = 0; });
+  audio.addEventListener('error', () => {
+    if (!audio.getAttribute('src')) return;
+    const track = currentTrack();
+    showToast(`Não foi possível tocar "${track ? track.title : 'a faixa'}" (formato não suportado).`);
+    errorStreak += 1;
+    if (state.tracks.length > 1 && errorStreak < state.tracks.length) {
+      setTimeout(() => next(true), 700);
+    } else {
+      state.playing = false;
+      renderNowPlaying();
+    }
+  });
+
+  els.play.addEventListener('click', togglePlay);
+  els.prev.addEventListener('click', prev);
+  els.next.addEventListener('click', () => next());
+  els.shuffle.addEventListener('click', toggleShuffle);
+  els.repeat.addEventListener('click', cycleRepeat);
+  els.addFiles.addEventListener('click', addFiles);
+  els.addFolder.addEventListener('click', addFolder);
+  els.clear.addEventListener('click', clearAll);
+  els.search.addEventListener('input', () => {
+    state.query = els.search.value;
+    renderList();
+  });
+
+  els.seek.addEventListener('input', () => {
+    seeking = true;
+    const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+    els.timeNow.textContent = fmtTime(duration * (Number(els.seek.value) / 1000));
+    setFill(els.seek, Number(els.seek.value) / 10);
+  });
+  els.seek.addEventListener('change', () => {
+    const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+    if (duration) audio.currentTime = duration * (Number(els.seek.value) / 1000);
+    seeking = false;
+  });
+
+  els.volume.addEventListener('input', () => {
+    applyVolume(Number(els.volume.value) / 100, { mute: false });
+  });
+  els.mute.addEventListener('click', () => {
+    applyVolume(state.volume, { mute: !state.muted });
+  });
+
+  // atualizações
+  els.btnUpdates.addEventListener('click', openUpdates);
+  els.updPill.addEventListener('click', openUpdates);
+  els.updCloseX.addEventListener('click', () => els.updDialog.close());
+  els.updCheck.addEventListener('click', async () => {
+    await saveUpdateConfig();
+    applyUpdateState(await appApi.checkUpdates());
+  });
+  els.updAuto.addEventListener('change', saveUpdateConfig);
+  els.updUrl.addEventListener('change', saveUpdateConfig);
+  els.defaultApp.addEventListener('click', async () => {
+    const ok = await appApi.openDefaultApps();
+    if (!ok) showToast('Abra Configurações > Aplicativos > Aplicativos padrão e escolha o Lumen Player.');
+  });
+  els.updInstall.addEventListener('click', async () => {
+    if (!updateState) return;
+    if (updateState.status === 'available') {
+      if (!hasChecksum(updateState)) {
+        const installer = Object.values(updateState.info?.installers || {})[0];
+        if (installer) appApi.openExternal(installer.url);
+        return;
+      }
+      applyUpdateState(await appApi.downloadUpdate());
+    } else if (updateState.status === 'ready') {
+      const confirmed = window.confirm(
+        'Instalar a atualização agora?\n\nO player será fechado e reaberto automaticamente.');
+      if (confirmed) await appApi.installUpdate();
+    }
+  });
+
+  // arrastar e soltar
+  let dragDepth = 0;
+  document.addEventListener('dragenter', (event) => {
+    event.preventDefault();
+    dragDepth += 1;
+    els.drop.classList.remove('hidden');
+  });
+  document.addEventListener('dragover', (event) => event.preventDefault());
+  document.addEventListener('dragleave', (event) => {
+    event.preventDefault();
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth) els.drop.classList.add('hidden');
+  });
+  document.addEventListener('drop', async (event) => {
+    event.preventDefault();
+    dragDepth = 0;
+    els.drop.classList.add('hidden');
+    const files = [...(event.dataTransfer?.files || [])];
+    const paths = files.map((file) => appApi.pathForFile(file)).filter(Boolean);
+    await addPaths(paths);
+  });
+
+  // teclado
+  document.addEventListener('keydown', (event) => {
+    const target = event.target;
+    const typing = target instanceof Element
+      && target.closest('input, textarea, select, [contenteditable]');
+    if (event.key === 'Escape') {
+      if (els.updDialog.open) els.updDialog.close();
+      return;
+    }
+    if (typing) return;
+    switch (event.code) {
+      case 'Space':
+        event.preventDefault();
+        togglePlay();
+        break;
+      case 'ArrowRight':
+        event.preventDefault();
+        if (event.ctrlKey) next(); else seekBy(5);
+        break;
+      case 'ArrowLeft':
+        event.preventDefault();
+        if (event.ctrlKey) prev(); else seekBy(-5);
+        break;
+      case 'ArrowUp':
+        event.preventDefault();
+        applyVolume(state.volume + 0.05, { mute: false });
+        break;
+      case 'ArrowDown':
+        event.preventDefault();
+        applyVolume(state.volume - 0.05, { mute: false });
+        break;
+      case 'KeyO':
+        if (event.ctrlKey) {
+          event.preventDefault();
+          addFiles();
+        }
+        break;
+      case 'Delete':
+        if (state.selected >= 0) removeTrack(state.selected);
+        break;
+      default:
+        break;
+    }
+  });
+}
+
+// -------------------------------------------------------------------- boot
+async function init() {
+  info = await appApi.appInfo();
+  els.version.textContent = `v${info.version}`;
+  els.updCurrent.textContent = info.version;
+  if (els.eqPreset) els.eqPreset.value = state.eqPreset || 'auto';
+
+  const settings = await appApi.loadSettings();
+  state.tracks = (Array.isArray(settings.playlist) ? settings.playlist : [])
+    .filter((track) => track && typeof track.path === 'string' && typeof track.url === 'string');
+  state.index = Number.isInteger(settings.index) && settings.index >= 0
+    && settings.index < state.tracks.length ? settings.index : (state.tracks.length ? 0 : -1);
+  state.volume = typeof settings.volume === 'number' ? settings.volume : 0.8;
+  state.muted = Boolean(settings.muted);
+  state.shuffle = Boolean(settings.shuffle);
+  state.repeat = ['off', 'all', 'one'].includes(settings.repeat) ? settings.repeat : 'off';
+  state.theme = settings.theme === 'light' ? 'light' : 'dark';
+  state.eqPreset = typeof settings.eqPreset === 'string' ? settings.eqPreset : 'auto';
+
+  applyTheme(state.theme, { persist: false });
+  applyVolume(state.volume, { mute: state.muted });
+  syncShuffle();
+  syncRepeat();
+
+  if (state.index >= 0) {
+    const track = state.tracks[state.index];
+    audio.src = track.url;
+    loadCover(track);
+  }
+
+  bindEvents();
+  setupMediaSession();
+  if (els.eqPreset) {
+    els.eqPreset.addEventListener('change', () => {
+      state.eqPreset = els.eqPreset.value || 'auto';
+      syncEqualizer();
+      persistSoon();
+    });
+  }
+  renderRadios();
+  renderAll();
+  syncEqualizer();
+
+  appApi.onUpdateEvent(applyUpdateState);
+  appApi.onOpenPaths((paths) => addPaths(paths));
+  applyUpdateState(await appApi.updateState());
+  window.__lumenReady = true;
+}
+
+init().catch((error) => {
+  showToast('Erro ao iniciar a interface.');
+  console.error(error);
+});

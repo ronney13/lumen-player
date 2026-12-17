@@ -1,0 +1,48 @@
+{
+  "name": "lumen-player",
+  "productName": "Lumen Player",
+  "version": "1.1.2",
+  "description": "Player de música elegante e simples para Windows 11",
+  "main": "src/main/main.js",
+  "author": "Lumen",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "smoke": "electron . --smoke-test",
+    "pack": "electron-builder --dir --win",
+    "dist": "electron-builder --win nsis msi"
+  },
+  "dependencies": {
+    "music-metadata": "^13.6.1"
+  },
+  "devDependencies": {
+    "electron": "^45.8.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.lumen.player",
+    "productName": "Lumen Player",
+    "asar": false,
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "executableName": "LumenPlayer"
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ronney13/lumen-player.git"
+  },
+  "homepage": "https://github.com/ronney13/lumen-player",
+  "bugs": {
+    "url": "https://github.com/ronney13/lumen-player/issues"
+  }
+}

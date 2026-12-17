@@ -1,0 +1,79 @@
+﻿name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Setup .NET (WiX)
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.x"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Inno Setup
+        shell: cmd
+        run: choco install innosetup --no-progress -y
+
+      - name: Install WiX
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          echo "$env:USERPROFILE\.dotnet\tools" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          $env:PATH += ";$env:USERPROFILE\.dotnet\tools"
+          wix extension add -g WixToolset.UI.wixext/5.0.2
+
+      - name: Build app (unpacked)
+        run: npm run pack
+
+      - name: Build EXE installer
+        run: ./tools/build_installer.ps1
+
+      - name: Build MSI installer
+        run: |
+          $env:PATH += ";$env:USERPROFILE\.dotnet\tools"
+          ./tools/build_msi.ps1
+
+      - name: Create update manifest
+        run: |
+          $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          ./tools/make_update_manifest.ps1 -BaseUrl "https://github.com/${{ github.repository }}/releases/latest/download" -Notes "Lumen Player v$v"
+
+      - name: Read version
+        id: ver
+        run: |
+          $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          echo "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: Lumen Player v${{ steps.ver.outputs.version }}
+          generate_release_notes: true
+          make_latest: true
+          files: |
+            release/LumenPlayer-Setup-*.exe
+            release/LumenPlayer-Setup-*.msi
+            release/update.json

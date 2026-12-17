@@ -1,0 +1,45 @@
+'use strict';
+
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
+
+contextBridge.exposeInMainWorld('api', {
+  // informações do app
+  appInfo: () => ipcRenderer.invoke('app:info'),
+
+  // biblioteca
+  pickFiles: () => ipcRenderer.invoke('dialog:open-files'),
+  pickFolder: () => ipcRenderer.invoke('dialog:open-folder'),
+  expandPaths: (paths) => ipcRenderer.invoke('library:expand', paths),
+  scanFolder: (folder) => ipcRenderer.invoke('library:scan', folder),
+  readMetadata: (paths) => ipcRenderer.invoke('library:metadata', paths),
+  getCover: (filePath) => ipcRenderer.invoke('library:cover', filePath),
+  pathForFile: (file) => webUtils.getPathForFile(file),
+
+  // preferências
+  loadSettings: () => ipcRenderer.invoke('settings:load'),
+  saveSettings: (data) => ipcRenderer.invoke('settings:save', data),
+  setTheme: (theme) => ipcRenderer.invoke('ui:set-theme', theme),
+
+  // atualizações
+  checkUpdates: () => ipcRenderer.invoke('updates:check'),
+  downloadUpdate: () => ipcRenderer.invoke('updates:download'),
+  installUpdate: () => ipcRenderer.invoke('updates:install'),
+  updateState: () => ipcRenderer.invoke('updates:state'),
+  updateConfig: () => ipcRenderer.invoke('updates:get-config'),
+  setUpdateConfig: (config) => ipcRenderer.invoke('updates:set-config', config),
+  onUpdateEvent: (callback) => {
+    const listener = (_event, data) => callback(data);
+    ipcRenderer.on('updates:event', listener);
+    return () => ipcRenderer.removeListener('updates:event', listener);
+  },
+
+  // arquivos abertos pelo Windows / segunda instância
+  onOpenPaths: (callback) => {
+    const listener = (_event, paths) => callback(paths);
+    ipcRenderer.on('app:open-paths', listener);
+    return () => ipcRenderer.removeListener('app:open-paths', listener);
+  },
+
+  openExternal: (url) => ipcRenderer.invoke('shell:open-external', url),
+  openDefaultApps: () => ipcRenderer.invoke('shell:open-default-apps'),
+});

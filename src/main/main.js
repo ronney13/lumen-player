@@ -1,0 +1,489 @@
+'use strict';
+
+const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
+const fs = require('node:fs');
+const fsp = require('node:fs/promises');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+
+const { createStore } = require('./store');
+const { createUpdater, AUDIO_EXTENSIONS } = require('./updater');
+
+const APP_NAME = 'Lumen Player';
+const SMOKE_TEST = process.argv.includes('--smoke-test');
+
+app.setAppUserModelId('com.lumen.player');
+if (SMOKE_TEST) {
+  app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+}
+
+let mainWindow = null;
+let updater = null;
+const openPaths = [];
+let store = null;
+const coverCache = new Map();
+const COVER_CACHE_MAX = 80;
+
+// ------------------------------------------------------------- utilidades
+function isAudioFile(filePath) {
+  return AUDIO_EXTENSIONS.includes(path.extname(filePath).toLowerCase().slice(1));
+}
+
+async function scanFolder(folder) {
+  const found = [];
+  async function walk(dir) {
+    let entries = [];
+    try {
+      entries = await fsp.readdir(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) await walk(full);
+      else if (entry.isFile() && isAudioFile(full)) found.push(full);
+    }
+  }
+  await walk(folder);
+  return found.sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
+}
+
+async function expandPaths(paths) {
+  const out = [];
+  for (const p of paths || []) {
+    try {
+      const stat = await fsp.stat(p);
+      if (stat.isDirectory()) out.push(...await scanFolder(p));
+      else if (stat.isFile() && isAudioFile(p)) out.push(p);
+    } catch {
+      /* caminho inválido: ignora */
+    }
+  }
+  return [...new Set(out)];
+}
+
+let metadataModule = null;
+function loadMetadata() {
+  if (!metadataModule) metadataModule = import('music-metadata');
+  return metadataModule;
+}
+
+async function readMetadata(paths) {
+  const { parseFile } = await loadMetadata();
+  const tracks = [];
+  for (const filePath of paths) {
+    const fallbackTitle = path.basename(filePath, path.extname(filePath));
+    const track = {
+      path: filePath,
+      url: pathToFileURL(filePath).href,
+      title: fallbackTitle,
+      artist: '',
+      album: '',
+      duration: 0,
+      ext: path.extname(filePath).toLowerCase().slice(1),
+      genre: '',
+    };
+    try {
+      const meta = await parseFile(filePath, { duration: true, skipCovers: true });
+      const common = meta.common || {};
+      track.title = common.title || fallbackTitle;
+      track.artist = common.artist
+        || (Array.isArray(common.artists) ? common.artists.join(', ') : '')
+        || '';
+      track.album = common.album || '';
+      track.duration = (meta.format && meta.format.duration) || 0;
+      const genre = common.genre;
+      track.genre = Array.isArray(genre) ? (genre[0] || '') : (genre || '');
+    } catch {
+      /* arquivo sem metadados ou corrompido: toca com o nome do arquivo */
+    }
+    tracks.push(track);
+  }
+  return tracks;
+}
+
+async function readCover(filePath) {
+  const cached = coverCache.get(filePath);
+  if (cached !== undefined) return cached;
+  let cover = null;
+  try {
+    const { parseFile } = await loadMetadata();
+    const meta = await parseFile(filePath, { duration: false });
+    const picture = meta.common && meta.common.picture && meta.common.picture[0];
+    if (picture && picture.data) {
+      cover = `data:${picture.format || 'image/jpeg'};base64,${
+        Buffer.from(picture.data).toString('base64')}`;
+    }
+  } catch {
+    cover = null;
+  }
+  coverCache.set(filePath, cover);
+  if (coverCache.size > COVER_CACHE_MAX) {
+    coverCache.delete(coverCache.keys().next().value);
+  }
+  return cover;
+}
+
+function themeColors(theme) {
+  const light = theme === 'light';
+  return {
+    backgroundColor: light ? '#f4f6fb' : '#080a0f',
+    titleBarOverlay: {
+      color: light ? '#f4f6fb' : '#080a0f',
+      symbolColor: light ? '#1a1f2b' : '#e6e9f0',
+      height: 46,
+    },
+  };
+}
+
+function applyThemeToWindow(theme) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const colors = themeColors(theme);
+  mainWindow.setBackgroundColor(colors.backgroundColor);
+  try {
+    if (typeof mainWindow.setTitleBarOverlay === 'function') {
+      mainWindow.setTitleBarOverlay(colors.titleBarOverlay);
+    }
+  } catch {
+    /* plataforma sem suporte a titleBarOverlay */
+  }
+}
+
+// ------------------------------------------------------------------ janela
+function createWindow() {
+  const initialTheme = store && store.get('theme', 'dark') === 'light' ? 'light' : 'dark';
+  const colors = themeColors(initialTheme);
+
+  mainWindow = new BrowserWindow({
+    width: 1180,
+    height: 760,
+    minWidth: 940,
+    minHeight: 600,
+    show: false,
+    backgroundColor: colors.backgroundColor,
+    title: APP_NAME,
+    titleBarStyle: 'hidden',
+    titleBarOverlay: colors.titleBarOverlay,
+    webPreferences: {
+      preload: path.join(__dirname, '..', 'preload', 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+      spellcheck: false,
+      backgroundThrottling: false,
+    },
+  });
+
+  mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+  mainWindow.once('ready-to-show', () => {
+    if (SMOKE_TEST) return;
+    mainWindow.show();
+    if (openPaths.length) mainWindow.webContents.send('app:open-paths', openPaths);
+  });
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+
+  if (SMOKE_TEST) runSmokeTest();
+}
+
+function collectCliPaths() {
+  const args = process.argv.slice(1);
+  for (const arg of args) {
+    if (arg.startsWith('-')) continue;
+    try {
+      if (fs.existsSync(arg) && isAudioFile(arg)) openPaths.push(path.resolve(arg));
+    } catch {
+      /* argumento não é caminho */
+    }
+  }
+}
+
+// ----------------------------------------------------------- IPC do app
+function registerIpc() {
+  ipcMain.handle('app:info', () => ({
+    name: APP_NAME,
+    version: app.getVersion(),
+    platform: process.platform,
+  }));
+
+  ipcMain.handle('dialog:open-files', async () => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Adicionar músicas',
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        { name: 'Áudio', extensions: AUDIO_EXTENSIONS },
+        { name: 'Todos os arquivos', extensions: ['*'] },
+      ],
+    });
+    return result.canceled ? [] : result.filePaths;
+  });
+
+  ipcMain.handle('dialog:open-folder', async () => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Adicionar pasta de músicas',
+      properties: ['openDirectory'],
+    });
+    return result.canceled ? null : result.filePaths[0];
+  });
+
+  ipcMain.handle('library:expand', (_event, paths) => expandPaths(paths));
+  ipcMain.handle('library:scan', (_event, folder) => scanFolder(folder));
+  ipcMain.handle('library:metadata', (_event, paths) => readMetadata(paths || []));
+  ipcMain.handle('library:cover', (_event, filePath) => readCover(filePath));
+
+  ipcMain.handle('settings:load', () => store.all());
+  ipcMain.handle('settings:save', (_event, data) => {
+    const allowed = ['playlist', 'index', 'volume', 'muted', 'shuffle', 'repeat', 'theme', 'eqPreset'];
+    const patch = {};
+    for (const key of allowed) {
+      if (data && Object.prototype.hasOwnProperty.call(data, key)) patch[key] = data[key];
+    }
+    store.setMany(patch);
+    store.save();
+    if (patch.theme) applyThemeToWindow(patch.theme);
+    return true;
+  });
+
+  ipcMain.handle('ui:set-theme', (_event, theme) => {
+    const next = theme === 'light' ? 'light' : 'dark';
+    store.set('theme', next);
+    store.save();
+    applyThemeToWindow(next);
+    return next;
+  });
+
+  ipcMain.handle('shell:open-external', (_event, url) => {
+    if (typeof url === 'string' && /^https?:\/\//i.test(url)) return shell.openExternal(url);
+    return false;
+  });
+
+  ipcMain.handle('shell:open-default-apps', async () => {
+    // Abre as Configurações do Windows na tela de apps padrão.
+    // O deep-link por app registrado funciona no Windows 11; o fallback abre a tela geral.
+    const candidates = [
+      'ms-settings:defaultapps?registeredAppUser=LumenPlayer',
+      'ms-settings:defaultapps',
+    ];
+    for (const uri of candidates) {
+      try {
+        await shell.openExternal(uri);
+        return true;
+      } catch {
+        /* tenta o próximo */
+      }
+    }
+    return false;
+  });
+
+  ipcMain.handle('updates:check', () => updater.check());
+  ipcMain.handle('updates:download', () => updater.download());
+  ipcMain.handle('updates:install', () => updater.install());
+  ipcMain.handle('updates:state', () => updater.state);
+  ipcMain.handle('updates:get-config', () => ({
+    url: updater.getUrl(),
+    auto: Boolean(store.get('autoUpdate', true)),
+  }));
+  ipcMain.handle('updates:set-config', (_event, config) => {
+    if (config && typeof config.url === 'string') store.set('updateUrl', config.url.trim());
+    if (config && typeof config.auto === 'boolean') store.set('autoUpdate', config.auto);
+    store.save();
+    return { url: updater.getUrl(), auto: Boolean(store.get('autoUpdate', true)) };
+  });
+}
+
+// --------------------------------------------------------- autoteste (CI)
+function makeTestWav() {
+  const sampleRate = 44100;
+  const seconds = 2;
+  const frames = sampleRate * seconds;
+  const dataSize = frames * 2 * 2; // 16-bit estéreo
+  const buffer = Buffer.alloc(44 + dataSize);
+  buffer.write('RIFF', 0);
+  buffer.writeUInt32LE(36 + dataSize, 4);
+  buffer.write('WAVE', 8);
+  buffer.write('fmt ', 12);
+  buffer.writeUInt32LE(16, 16);
+  buffer.writeUInt16LE(1, 20);
+  buffer.writeUInt16LE(2, 22);
+  buffer.writeUInt32LE(sampleRate, 24);
+  buffer.writeUInt32LE(sampleRate * 4, 28);
+  buffer.writeUInt16LE(4, 32);
+  buffer.writeUInt16LE(16, 34);
+  buffer.write('data', 36);
+  buffer.writeUInt32LE(dataSize, 40);
+  for (let i = 0; i < frames; i += 1) {
+    const sample = Math.round(Math.sin((2 * Math.PI * 440 * i) / sampleRate) * 9000);
+    buffer.writeInt16LE(sample, 44 + i * 4);
+    buffer.writeInt16LE(sample, 44 + i * 4 + 2);
+  }
+  const file = path.join(app.getPath('temp'), 'lumen_smoke.wav');
+  fs.writeFileSync(file, buffer);
+  return file;
+}
+
+function runSmokeTest() {
+  const finish = (code, message) => {
+    console.log(message);
+    app.exit(code);
+  };
+
+  mainWindow.webContents.on('console-message', (...args) => {
+    const first = args[0];
+    const message = first && typeof first === 'object' && 'message' in first
+      ? first.message
+      : args[2];
+    console.log('[renderer]', message);
+  });
+  mainWindow.webContents.on('preload-error', (_event, preloadPath, error) => {
+    console.error('PRELOAD_ERROR', preloadPath, error);
+  });
+
+  mainWindow.webContents.once('did-finish-load', async () => {
+    try {
+      const wav = makeTestWav();
+      const wavUrl = pathToFileURL(wav).href;
+      const result = await mainWindow.webContents.executeJavaScript(`(async () => {
+        const a = document.createElement('audio');
+        const canPlay = {
+          mp3: a.canPlayType('audio/mpeg'),
+          flac: a.canPlayType('audio/flac'),
+          wav: a.canPlayType('audio/wav'),
+          ogg: a.canPlayType('audio/ogg; codecs=vorbis'),
+          opus: a.canPlayType('audio/ogg; codecs=opus'),
+          m4a: a.canPlayType('audio/mp4; codecs=mp4a.40.2'),
+          aac: a.canPlayType('audio/aac'),
+          webm: a.canPlayType('audio/webm; codecs=opus')
+        };
+        const hasApi = Boolean(window.api && window.api.readMetadata);
+        const ready = await new Promise((resolve) => {
+          const started = Date.now();
+          const poll = () => {
+            if (window.__lumenReady) resolve(true);
+            else if (Date.now() - started > 5000) resolve(false);
+            else setTimeout(poll, 100);
+          };
+          poll();
+        });
+        const hasUi = Boolean(document.querySelector('#track-list') && document.querySelector('#btn-play'));
+        const playback = await new Promise((resolve) => {
+          const el = document.createElement('audio');
+          el.muted = true;
+          el.src = ${JSON.stringify(wavUrl)};
+          const timer = setTimeout(() => resolve({ ok: false, why: 'timeout' }), 8000);
+          el.addEventListener('error', () => {
+            clearTimeout(timer);
+            resolve({ ok: false, why: 'error ' + (el.error && el.error.code) });
+          });
+          el.addEventListener('canplay', async () => {
+            try {
+              await el.play();
+              setTimeout(() => {
+                clearTimeout(timer);
+                resolve({ ok: el.currentTime > 0, currentTime: el.currentTime, duration: el.duration });
+              }, 700);
+            } catch (err) {
+              clearTimeout(timer);
+              resolve({ ok: false, why: String(err) });
+            }
+          });
+          el.load();
+        });
+        return { hasApi, hasUi, ready, canPlay, playback };
+      })()`);
+      console.log('SMOKE_UI ' + JSON.stringify({
+        hasApi: result.hasApi, hasUi: result.hasUi, ready: result.ready,
+      }));
+      console.log('SMOKE_CANPLAY ' + JSON.stringify(result.canPlay));
+      console.log('SMOKE_PLAYBACK ' + JSON.stringify(result.playback));
+      const tracks = await readMetadata([wav]);
+      console.log('SMOKE_METADATA ' + JSON.stringify(tracks));
+
+      // teste opcional do atualizador contra um servidor local
+      const updateUrl = process.env.LUMEN_SMOKE_UPDATE_URL;
+      let update = null;
+      let updateOk = true;
+      if (updateUrl) {
+        const checked = await updater.check(updateUrl);
+        update = { check: { status: checked.status, version: checked.info && checked.info.version } };
+        if (checked.status === 'available') {
+          const downloaded = await updater.download();
+          update.download = { status: downloaded.status, file: downloaded.downloaded };
+          updateOk = downloaded.status === 'ready'
+            && Boolean(downloaded.downloaded)
+            && fs.existsSync(downloaded.downloaded);
+          if (downloaded.downloaded) fs.rmSync(downloaded.downloaded, { force: true });
+        } else {
+          updateOk = false;
+        }
+        console.log('SMOKE_UPDATE ' + JSON.stringify(update));
+      }
+
+      const ok = result.hasApi && result.hasUi && result.ready
+        && result.playback.ok && tracks.length === 1 && updateOk;
+      finish(ok ? 0 : 1, ok ? 'SMOKE_OK' : 'SMOKE_FAILED');
+    } catch (error) {
+      finish(1, 'SMOKE_ERROR ' + error.stack);
+    }
+  });
+}
+
+// ------------------------------------------------------------------- boot
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', (_event, argv) => {
+    if (!mainWindow) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+    const paths = argv
+      .slice(1)
+      .filter((arg) => !arg.startsWith('-') && fs.existsSync(arg) && isAudioFile(arg))
+      .map((arg) => path.resolve(arg));
+    if (paths.length) mainWindow.webContents.send('app:open-paths', paths);
+  });
+
+  app.whenReady().then(() => {
+    collectCliPaths();
+    store = createStore(path.join(app.getPath('userData'), 'settings.json'));
+    updater = createUpdater({
+      currentVersion: app.getVersion(),
+      userDataDir: app.getPath('userData'),
+      getUpdateUrl: () => (store.get('updateUrl', '') || ''),
+      send: (payload) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('updates:event', payload);
+        }
+      },
+    });
+    registerIpc();
+    createWindow();
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+
+    // Autoatualização: ao abrir o app (inclusive pelo atalho), verifica,
+    // baixa e instala a nova versão automaticamente.
+    if (!SMOKE_TEST && store.get('autoUpdate', true) && updater.getUrl()) {
+      setTimeout(async () => {
+        try {
+          const checked = await updater.check();
+          if (checked && checked.status === 'available') {
+            const downloaded = await updater.download();
+            if (downloaded && downloaded.status === 'ready') {
+              await updater.install();
+            }
+          }
+        } catch (err) {
+          console.error('Auto-update:', err);
+        }
+      }, 4000);
+    }
+  });
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+  });
+}
