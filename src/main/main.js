@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, net, shell } = require('electron');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
@@ -11,6 +11,18 @@ const { createUpdater, AUDIO_EXTENSIONS } = require('./updater');
 
 const APP_NAME = 'Lumen Player';
 const SMOKE_TEST = process.argv.includes('--smoke-test');
+
+// Catálogo de podcasts embutidos no app (feeds RSS públicos).
+const PODCAST_CATALOG = [
+  {
+    id: 'diocast',
+    name: 'Diocast',
+    author: 'Diolinux',
+    description: 'O podcast do Diolinux sobre Linux, open source e tecnologia.',
+    feed: 'https://anchor.fm/s/4c177cd4/podcast/rss',
+    site: 'https://diolinux.com.br/podcast',
+  },
+];
 
 app.setAppUserModelId('com.lumen.player');
 if (SMOKE_TEST) {
@@ -290,6 +302,20 @@ function registerIpc() {
     store.save();
     return { url: updater.getUrl(), auto: Boolean(store.get('autoUpdate', true)) };
   });
+
+  // podcasts (feeds RSS buscados pelo processo principal)
+  ipcMain.handle('podcasts:catalog', () => PODCAST_CATALOG.map(
+    ({ id, name, author, description, site }) => ({ id, name, author, description, site }),
+  ));
+  ipcMain.handle('podcasts:feed', async (_event, id) => {
+    const show = PODCAST_CATALOG.find((item) => item.id === id);
+    if (!show) throw new Error('Podcast desconhecido.');
+    const response = await net.fetch(show.feed, {
+      headers: { 'User-Agent': 'LumenPlayer', 'Cache-Control': 'no-cache' },
+    });
+    if (!response.ok) throw new Error(`O feed respondeu HTTP ${response.status}.`);
+    return { id: show.id, xml: await response.text() };
+  });
 }
 
 // --------------------------------------------------------- autoteste (CI)
@@ -366,6 +392,21 @@ function runSmokeTest() {
           poll();
         });
         const hasUi = Boolean(document.querySelector('#track-list') && document.querySelector('#btn-play'));
+        const sampleRss = '<?xml version="1.0"?><rss xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel><title>Teste</title><item><title>Ep 1</title><enclosure url="https://example.com/ep1.mp3" type="audio/mpeg"/><pubDate>Thu, 10 Dec 2026 19:55:01 GMT</pubDate><itunes:duration>00:50:03</itunes:duration><guid>ep1</guid></item><item><title>Sem audio</title><guid>ep2</guid></item></channel></rss>';
+        let podcast;
+        try {
+          const feed = parsePodcastFeed(sampleRss);
+          podcast = {
+            ok: feed.episodes.length === 1
+              && feed.episodes[0].title === 'Ep 1'
+              && feed.episodes[0].duration === 3003,
+            count: feed.episodes.length,
+            first: feed.episodes[0] && feed.episodes[0].title,
+            duration: feed.episodes[0] && feed.episodes[0].duration
+          };
+        } catch (err) {
+          podcast = { ok: false, error: String(err) };
+        }
         const playback = await new Promise((resolve) => {
           const el = document.createElement('audio');
           el.muted = true;
@@ -389,13 +430,14 @@ function runSmokeTest() {
           });
           el.load();
         });
-        return { hasApi, hasUi, ready, canPlay, playback };
+        return { hasApi, hasUi, ready, canPlay, playback, podcast };
       })()`);
       console.log('SMOKE_UI ' + JSON.stringify({
         hasApi: result.hasApi, hasUi: result.hasUi, ready: result.ready,
       }));
       console.log('SMOKE_CANPLAY ' + JSON.stringify(result.canPlay));
       console.log('SMOKE_PLAYBACK ' + JSON.stringify(result.playback));
+      console.log('SMOKE_PODCAST ' + JSON.stringify(result.podcast));
       const tracks = await readMetadata([wav]);
       console.log('SMOKE_METADATA ' + JSON.stringify(tracks));
 
@@ -420,7 +462,7 @@ function runSmokeTest() {
       }
 
       const ok = result.hasApi && result.hasUi && result.ready
-        && result.playback.ok && tracks.length === 1 && updateOk;
+        && result.playback.ok && result.podcast.ok && tracks.length === 1 && updateOk;
       finish(ok ? 0 : 1, ok ? 'SMOKE_OK' : 'SMOKE_FAILED');
     } catch (error) {
       finish(1, 'SMOKE_ERROR ' + error.stack);

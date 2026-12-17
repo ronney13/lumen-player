@@ -73,6 +73,7 @@ const els = {
     library: $('#view-library'),
     playlists: $('#view-playlists'),
     online: $('#view-online'),
+    podcasts: $('#view-podcasts'),
   },
   emptyTitle: $('#empty-title'),
   emptyText: $('#empty-text'),
@@ -88,6 +89,18 @@ const els = {
   btnPlaylistDelete: $('#btn-playlist-delete'),
   onlineGrid: $('#online-grid'),
   onlineHint: $('#online-hint'),
+  // podcasts
+  podcastShow: $('#podcast-show'),
+  podcastShowName: $('#podcast-show-name'),
+  podcastShowDesc: $('#podcast-show-desc'),
+  podcastHint: $('#podcast-hint'),
+  podcastEpisodes: $('#podcast-episodes'),
+  podcastMore: $('#podcast-more'),
+  btnPodcastMore: $('#btn-podcast-more'),
+  btnPodcastSite: $('#btn-podcast-site'),
+  podcastEmpty: $('#podcast-empty'),
+  podcastEmptyTitle: $('#podcast-empty-title'),
+  podcastEmptyText: $('#podcast-empty-text'),
 };
 
 const state = {
@@ -107,6 +120,8 @@ const state = {
   favorites: new Set(),
   playlists: [],
   activePlaylist: null,
+  podcast: null,
+  podcastShown: 60,
   cover: null,
   coverCache: new Map(),
 };
@@ -430,7 +445,7 @@ function setLibFilter(filter) {
 }
 
 function setView(view) {
-  state.view = ['library', 'playlists', 'online'].includes(view) ? view : 'library';
+  state.view = ['library', 'playlists', 'online', 'podcasts'].includes(view) ? view : 'library';
   for (const tab of els.viewTabs) {
     const active = tab.dataset.viewTab === state.view;
     tab.classList.toggle('active', active);
@@ -441,6 +456,7 @@ function setView(view) {
   }
   if (state.view === 'playlists') renderPlaylists();
   if (state.view === 'online') renderOnline();
+  if (state.view === 'podcasts') loadPodcast();
 }
 
 function renderNowPlaying() {
@@ -1109,6 +1125,144 @@ function setupMediaSession() {
   }
 }
 
+// ----------------------------------------------------------------- podcast
+function parsePodcastDuration(value) {
+  const text = String(value || '').trim();
+  if (!text) return 0;
+  if (/^\d+$/.test(text)) return Number(text);
+  return text.split(':')
+    .map((part) => Number(part) || 0)
+    .reduce((total, part) => total * 60 + part, 0);
+}
+
+function fmtPodcastDate(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function parsePodcastFeed(xml) {
+  const doc = new DOMParser().parseFromString(xml, 'text/xml');
+  if (doc.querySelector('parsererror')) throw new Error('Feed de podcast inválido.');
+  const text = (node, tag) => {
+    const found = node.getElementsByTagName(tag)[0];
+    return found ? (found.textContent || '').trim() : '';
+  };
+  const channel = doc.getElementsByTagName('channel')[0] || doc;
+  const episodes = [];
+  for (const item of doc.getElementsByTagName('item')) {
+    const enclosure = item.getElementsByTagName('enclosure')[0];
+    const url = enclosure ? enclosure.getAttribute('url') : '';
+    if (!url) continue;
+    episodes.push({
+      guid: text(item, 'guid') || url,
+      title: text(item, 'title') || 'Episódio',
+      url,
+      date: text(item, 'pubDate'),
+      duration: parsePodcastDuration(text(item, 'itunes:duration')),
+    });
+  }
+  return {
+    title: text(channel, 'title') || 'Podcast',
+    description: text(channel, 'description') || '',
+    episodes,
+  };
+}
+
+function showPodcastMessage(title, message) {
+  if (els.podcastShow) els.podcastShow.classList.add('hidden');
+  if (els.podcastEmpty) els.podcastEmpty.classList.remove('hidden');
+  if (els.podcastEmptyTitle) els.podcastEmptyTitle.textContent = title;
+  if (els.podcastEmptyText) els.podcastEmptyText.textContent = message;
+}
+
+async function loadPodcast({ force = false } = {}) {
+  if (state.podcast && !force) {
+    renderPodcastEpisodes();
+    return;
+  }
+  showPodcastMessage('Carregando episódios…', 'Buscando o feed do podcast.');
+  try {
+    const result = await appApi.podcastFeed('diocast');
+    state.podcast = parsePodcastFeed(result.xml);
+    els.podcastShow.classList.remove('hidden');
+    els.podcastEmpty.classList.add('hidden');
+    if (els.podcastShowName) {
+      els.podcastShowName.textContent = `${state.podcast.title} · Diolinux`;
+    }
+    renderPodcastEpisodes();
+  } catch (error) {
+    showPodcastMessage('Não foi possível carregar o podcast', 'Verifique sua conexão e tente novamente.');
+    console.error(error);
+  }
+}
+
+function playPodcastEpisode(episode) {
+  if (!episode) return;
+  const key = `podcast:${episode.guid}`;
+  let index = state.tracks.findIndex((track) => track.path === key);
+  if (index !== -1 && index === state.index) {
+    togglePlay();
+    renderPodcastEpisodes();
+    return;
+  }
+  if (index === -1) {
+    state.tracks.push({
+      path: key,
+      url: episode.url,
+      title: episode.title,
+      artist: 'Diocast · Diolinux',
+      album: 'Diocast',
+      duration: episode.duration,
+      ext: 'mp3',
+      addedAt: Date.now(),
+    });
+    index = state.tracks.length - 1;
+  }
+  playIndex(index);
+}
+
+function renderPodcastEpisodes() {
+  if (!els.podcastEpisodes || !state.podcast) return;
+  const current = currentTrack();
+  els.podcastEpisodes.replaceChildren();
+  const episodes = state.podcast.episodes.slice(0, state.podcastShown);
+  episodes.forEach((episode, position) => {
+    const row = el('div', 'track');
+    const isCurrent = Boolean(current && current.path === `podcast:${episode.guid}`);
+    if (isCurrent) row.classList.add('active');
+    const num = el('div', 'track-num');
+    num.append(
+      el('span', 'num-text', String(position + 1).padStart(2, '0')),
+      icon(isCurrent && state.playing ? 'i-pause' : 'i-play', 'icon num-icon'),
+    );
+    num.addEventListener('click', (event) => {
+      event.stopPropagation();
+      playPodcastEpisode(episode);
+    });
+    const info = el('div', 'track-info');
+    info.append(
+      el('div', 'track-title', episode.title),
+      el('div', 'track-artist', ['Diocast', fmtPodcastDate(episode.date)].filter(Boolean).join(' · ')),
+    );
+    row.append(
+      num,
+      info,
+      el('div', 'track-album', 'Diocast'),
+      el('div', 'track-duration', episode.duration ? fmtTime(episode.duration) : '—'),
+    );
+    row.addEventListener('dblclick', () => playPodcastEpisode(episode));
+    els.podcastEpisodes.append(row);
+  });
+  if (els.podcastMore) {
+    els.podcastMore.classList.toggle('hidden', state.podcastShown >= state.podcast.episodes.length);
+  }
+  if (els.podcastHint) {
+    els.podcastHint.textContent = `${state.podcast.episodes.length} episódios`;
+  }
+}
+
+
 // -------------------------------------------------------------- atualizações
 function showUpdatePopup(update) {
   if (!els.updPopup || !update || !update.info) return;
@@ -1230,6 +1384,7 @@ function bindEvents() {
     renderNowPlaying();
     renderList();
     renderOnline();
+    if (state.podcast) renderPodcastEpisodes();
     drawEqBars();
   });
   audio.addEventListener('pause', () => {
@@ -1237,6 +1392,7 @@ function bindEvents() {
     renderNowPlaying();
     renderList();
     renderOnline();
+    if (state.podcast) renderPodcastEpisodes();
     drawEqBars();
   });
   audio.addEventListener('timeupdate', updateProgress);
@@ -1301,6 +1457,13 @@ function bindEvents() {
   els.btnPlaylistPlay.addEventListener('click', () => playPlaylist(activePlaylist()));
   els.btnPlaylistAddQueue.addEventListener('click', () => addQueueToPlaylist(activePlaylist()));
   els.btnPlaylistDelete.addEventListener('click', () => deletePlaylist(activePlaylist()));
+
+  // podcasts
+  els.btnPodcastMore.addEventListener('click', () => {
+    state.podcastShown += 60;
+    renderPodcastEpisodes();
+  });
+  els.btnPodcastSite.addEventListener('click', () => appApi.openExternal('https://diolinux.com.br/podcast'));
 
   els.seek.addEventListener('input', () => {
     seeking = true;

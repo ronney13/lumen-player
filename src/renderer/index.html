@@ -84,6 +84,9 @@
     <symbol id="i-radio" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
       <rect x="3" y="8" width="18" height="12" rx="2.5"/><path d="M7 8l8.5-4.5"/><circle cx="8.5" cy="14" r="2.6"/><path d="M15.5 13h3"/><path d="M15.5 16h3"/>
     </symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3"/><path d="M8.5 21h7"/>
+    </symbol>
     <symbol id="i-heart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.3 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>
     </symbol>
@@ -195,6 +198,9 @@
         <button class="view-tab" data-view-tab="online" type="button" role="tab" aria-selected="false">
           <svg class="icon"><use href="#i-radio"/></svg> Online
         </button>
+        <button class="view-tab" data-view-tab="podcasts" type="button" role="tab" aria-selected="false">
+          <svg class="icon"><use href="#i-mic"/></svg> Podcasts
+        </button>
       </nav>
 
       <section id="view-library" class="library view">
@@ -262,6 +268,32 @@
           <span id="online-hint" class="online-hint">Clique em uma estação para tocar</span>
         </header>
         <div id="online-grid" class="online-grid"></div>
+      </section>
+
+      <section id="view-podcasts" class="library view hidden">
+        <header class="library-head">
+          <h2>Podcasts</h2>
+          <span id="podcast-hint" class="online-hint"></span>
+        </header>
+        <div class="podcast-show" id="podcast-show">
+          <div class="podcast-show-head">
+            <span class="playlist-cover podcast-cover"><svg class="icon"><use href="#i-mic"/></svg></span>
+            <div class="podcast-show-meta">
+              <div id="podcast-show-name" class="podcast-show-name">Diocast · Diolinux</div>
+              <div id="podcast-show-desc" class="podcast-show-desc">O podcast do Diolinux sobre Linux, open source e tecnologia.</div>
+            </div>
+            <button id="btn-podcast-site" class="btn subtle" type="button">Abrir site</button>
+          </div>
+          <div id="podcast-episodes" class="track-list podcast-episodes"></div>
+          <div id="podcast-more" class="podcast-more hidden">
+            <button id="btn-podcast-more" class="btn" type="button">Mostrar mais episódios</button>
+          </div>
+        </div>
+        <div id="podcast-empty" class="empty hidden">
+          <div class="empty-icon"><svg class="icon"><use href="#i-mic"/></svg></div>
+          <h3 id="podcast-empty-title">Carregando episódios…</h3>
+          <p id="podcast-empty-text">Buscando o feed do podcast.</p>
+        </div>
       </section>
     </main>
   </div>

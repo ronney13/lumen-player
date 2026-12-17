@@ -12,7 +12,8 @@ O Lumen foi feito para ser bonito, leve de usar e direto ao ponto: você adicion
 
 ## Recursos
 
-- **Abas no app**: **Biblioteca** (fila com filtros Todas / Curtidas / Recentes), **Playlists** e **Online** (rádios).
+- **Abas no app**: **Biblioteca** (fila com filtros Todas / Curtidas / Recentes), **Playlists**, **Online** (rádios) e **Podcasts**.
+- **Podcasts**: aba com o feed do **Diocast (Diolinux)** — lista de episódios com data e duração, um clique para tocar (baixa e reproduz direto do feed RSS).
 - **Playlists**: crie playlists, adicione a fila atual, toque a playlist inteira ou uma faixa e remova músicas.
 - **Curtidas**: coração em cada música; a aba Curtidas mostra só o que você favoritou.
 - **Reprodução local**: MP3, FLAC, WAV, OGG/Opus, M4A/AAC, WebM/WMA/AIFF/APE e outros formatos suportados pelo motor de áudio.

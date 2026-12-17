@@ -33,6 +33,10 @@ contextBridge.exposeInMainWorld('api', {
     return () => ipcRenderer.removeListener('updates:event', listener);
   },
 
+  // podcasts
+  podcastCatalog: () => ipcRenderer.invoke('podcasts:catalog'),
+  podcastFeed: (id) => ipcRenderer.invoke('podcasts:feed', id),
+
   // arquivos abertos pelo Windows / segunda instância
   onOpenPaths: (callback) => {
     const listener = (_event, paths) => callback(paths);
