@@ -67,6 +67,13 @@ const els = {
   updPopupGo: $('#update-popup-go'),
   updPopupLater: $('#update-popup-later'),
   btnUpdates: $('#btn-updates'),
+  // equalizador
+  eqPreset: $('#eq-preset'),
+  eqGenre: $('#eq-genre'),
+  eqStatus: $('#eq-status'),
+  eqBars: $('#eq-bars'),
+  eqSliders: $('#eq-sliders'),
+  eqSliderInputs: [],
   // abas / biblioteca / playlists / online
   viewTabs: [...document.querySelectorAll('.view-tab')],
   libTabs: [...document.querySelectorAll('.lib-tab')],
@@ -118,6 +125,7 @@ const state = {
   muted: false,
   theme: 'dark',
   eqPreset: 'auto',
+  eqCustom: [0, 0, 0, 0, 0, 0, 0, 0],
   view: 'library',
   libFilter: 'all',
   favorites: new Set(),
@@ -613,15 +621,18 @@ function applyEqPreset(key, { label, reason } = {}) {
   // (rádio/podcast) sem CORS ficariam mudos se passassem por ele.
   const canUseGraph = Boolean(track && !isRemoteTrack(track));
   if (canUseGraph) ensureAudioGraph();
-  const preset = EQ_PRESETS[key] || EQ_PRESETS.flat;
+  const preset = key === 'manual'
+    ? { label: 'Manual', gains: state.eqCustom }
+    : (EQ_PRESETS[key] || EQ_PRESETS.flat);
   if (eqFilters.length) {
     eqFilters.forEach((f, i) => { f.gain.value = (preset.gains[i] || 0); });
   }
+  renderEqSliders(preset.gains);
   if (els.eqGenre) els.eqGenre.textContent = preset.label;
   if (els.eqStatus) {
     const why = reason || (key === 'flat' ? 'Som neutro.' : `Preset ${preset.label} ativo.`);
-    const radioNote = (track && isRadioTrack(track))
-      ? ' (rádio online: equalização visual; áudio original preservado)'
+    const radioNote = (track && isRemoteTrack(track))
+      ? ' (stream online: equalização visual; áudio original preservado)'
       : '';
     els.eqStatus.textContent = why + radioNote;
   }
@@ -630,6 +641,10 @@ function applyEqPreset(key, { label, reason } = {}) {
 
 function syncEqualizer() {
   const track = currentTrack();
+  if (state.eqPreset === 'manual') {
+    applyEqPreset('manual', { reason: 'Ajuste manual (não segue o gênero).' });
+    return;
+  }
   if (state.eqPreset && state.eqPreset !== 'auto') {
     const preset = EQ_PRESETS[state.eqPreset] || EQ_PRESETS.flat;
     applyEqPreset(state.eqPreset, { reason: `Preset manual: ${preset.label}.` });
@@ -644,6 +659,41 @@ function syncEqualizer() {
       : `Automático: ${preset.label}${g}.`)
     : 'Automático: pronto para sincronizar com o gênero da música.';
   applyEqPreset(key, { reason });
+}
+
+function buildEqSliders() {
+  if (!els.eqSliders || els.eqSliderInputs.length) return;
+  const labels = ['60', '170', '310', '600', '1k', '3k', '6k', '12k'];
+  EQ_FREQS.forEach((freq, i) => {
+    const wrap = el('label', 'eq-band');
+    const input = document.createElement('input');
+    input.type = 'range';
+    input.className = 'eq-band-range';
+    input.min = '-12';
+    input.max = '12';
+    input.step = '0.5';
+    input.value = String(state.eqCustom[i] || 0);
+    input.title = `${freq} Hz`;
+    input.addEventListener('input', () => {
+      state.eqPreset = 'manual';
+      state.eqCustom[i] = Number(input.value) || 0;
+      if (els.eqPreset) els.eqPreset.value = 'manual';
+      if (els.eqGenre) els.eqGenre.textContent = 'Manual';
+      if (els.eqStatus) els.eqStatus.textContent = 'Ajuste manual ativo (não segue o gênero).';
+      if (eqFilters.length) eqFilters[i].gain.value = Number(input.value) || 0;
+      persistSoon();
+    });
+    wrap.append(input, el('span', 'eq-band-label', labels[i]));
+    els.eqSliders.append(wrap);
+    els.eqSliderInputs.push(input);
+  });
+}
+
+function renderEqSliders(gains) {
+  if (!els.eqSliderInputs || !els.eqSliderInputs.length) return;
+  els.eqSliderInputs.forEach((input, i) => {
+    input.value = String((gains && gains[i]) || 0);
+  });
 }
 
 function drawEqBars() {
@@ -1129,6 +1179,7 @@ function persist() {
     repeat: state.repeat,
     theme: state.theme,
     eqPreset: state.eqPreset,
+    eqCustom: state.eqCustom,
     favorites: [...state.favorites],
     playlists: state.playlists,
   }).catch(() => {});
@@ -1688,6 +1739,9 @@ async function init() {
   state.repeat = ['off', 'all', 'one'].includes(settings.repeat) ? settings.repeat : 'off';
   state.theme = settings.theme === 'light' ? 'light' : 'dark';
   state.eqPreset = typeof settings.eqPreset === 'string' ? settings.eqPreset : 'auto';
+  state.eqCustom = Array.isArray(settings.eqCustom) && settings.eqCustom.length === 8
+    ? settings.eqCustom.map((value) => Number(value) || 0)
+    : [0, 0, 0, 0, 0, 0, 0, 0];
   state.favorites = new Set(
     Array.isArray(settings.favorites)
       ? settings.favorites.filter((key) => typeof key === 'string') : [],
@@ -1712,6 +1766,7 @@ async function init() {
 
   bindEvents();
   setupMediaSession();
+  buildEqSliders();
   if (els.eqPreset) {
     els.eqPreset.addEventListener('change', () => {
       state.eqPreset = els.eqPreset.value || 'auto';

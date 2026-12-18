@@ -1460,6 +1460,40 @@ button:focus:not(:focus-visible) {
   min-height: 30px;
 }
 
+.eq-sliders {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 4px;
+  margin: 4px 0 10px;
+  padding: 8px 4px 6px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+}
+
+.eq-band {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.eq-band-range {
+  width: 20px;
+  height: 54px;
+  writing-mode: vertical-lr;
+  direction: rtl;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.eq-band-label {
+  font-size: 8.5px;
+  color: var(--faint);
+}
+
+:root[data-theme="light"] .eq-sliders { background: rgba(255, 255, 255, 0.55); }
+
 /* ------------------------------------------------------------ abas / views */
 .view-tabs {
   display: flex;
