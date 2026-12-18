@@ -377,7 +377,10 @@ function createTrackRow(track, index, displayNum) {
   row.append(num, trackInfo, album, duration, actions);
   row.addEventListener('click', () => {
     state.selected = index;
-    renderList();
+    for (const other of els.list.querySelectorAll('.track.selected')) {
+      other.classList.remove('selected');
+    }
+    row.classList.add('selected');
   });
   row.addEventListener('dblclick', () => playIndex(index));
   return row;
@@ -461,6 +464,7 @@ function setView(view) {
   if (state.view === 'playlists') renderPlaylists();
   if (state.view === 'online') renderOnline();
   if (state.view === 'podcasts') loadPodcast();
+  if (state.view === 'library') renderList();
 }
 
 function renderNowPlaying() {
@@ -496,10 +500,17 @@ function renderNowPlaying() {
 }
 
 function renderAll() {
-  renderList();
+  renderActiveView();
   renderNowPlaying();
   renderStats();
-  renderOnline();
+}
+
+// Re-renderiza apenas a aba visível (evita reconstruir DOM escondido).
+function renderActiveView() {
+  if (state.view === 'library') renderList();
+  else if (state.view === 'online') renderOnline();
+  else if (state.view === 'playlists') renderPlaylists();
+  else if (state.view === 'podcasts' && state.podcast) renderPodcastEpisodes();
 }
 
 // ------------------------------------------------------------------ capas
@@ -515,6 +526,10 @@ async function loadCover(track) {
   if (cover === undefined) {
     cover = await appApi.getCover(track.path);
     state.coverCache.set(track.path, cover);
+    // mantém o cache pequeno (evita crescer a memória sem limite)
+    if (state.coverCache.size > 120) {
+      state.coverCache.delete(state.coverCache.keys().next().value);
+    }
   }
   if (currentTrack() !== track) return;
   state.cover = cover;
@@ -1450,17 +1465,13 @@ function bindAudioEvents() {
   audio.addEventListener('play', () => {
     state.playing = true;
     renderNowPlaying();
-    renderList();
-    renderOnline();
-    if (state.podcast) renderPodcastEpisodes();
+    renderActiveView();
     drawEqBars();
   });
   audio.addEventListener('pause', () => {
     state.playing = false;
     renderNowPlaying();
-    renderList();
-    renderOnline();
-    if (state.podcast) renderPodcastEpisodes();
+    renderActiveView();
     drawEqBars();
   });
   audio.addEventListener('timeupdate', updateProgress);
@@ -1507,9 +1518,11 @@ function bindEvents() {
   els.addFiles.addEventListener('click', addFiles);
   els.addFolder.addEventListener('click', addFolder);
   els.clear.addEventListener('click', clearAll);
+  let searchTimer = null;
   els.search.addEventListener('input', () => {
     state.query = els.search.value;
-    renderList();
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(renderList, 140);
   });
 
   // abas e filtros

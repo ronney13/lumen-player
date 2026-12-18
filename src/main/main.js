@@ -82,8 +82,9 @@ function loadMetadata() {
 
 async function readMetadata(paths) {
   const { parseFile } = await loadMetadata();
-  const tracks = [];
-  for (const filePath of paths) {
+  const tracks = new Array(paths.length);
+
+  async function readOne(filePath) {
     const fallbackTitle = path.basename(filePath, path.extname(filePath));
     const track = {
       path: filePath,
@@ -109,8 +110,22 @@ async function readMetadata(paths) {
     } catch {
       /* arquivo sem metadados ou corrompido: toca com o nome do arquivo */
     }
-    tracks.push(track);
+    return track;
   }
+
+  // Lê os metadados em paralelo (limitado) para acelerar pastas grandes,
+  // mantendo a ordem original dos arquivos.
+  const CONCURRENCY = 8;
+  let cursor = 0;
+  async function worker() {
+    while (cursor < paths.length) {
+      const index = cursor;
+      cursor += 1;
+      tracks[index] = await readOne(paths[index]);
+    }
+  }
+  const workers = Math.min(CONCURRENCY, paths.length);
+  await Promise.all(Array.from({ length: workers }, () => worker()));
   return tracks;
 }
 
