@@ -277,11 +277,15 @@
         </header>
         <div class="podcast-show" id="podcast-show">
           <div class="podcast-show-head">
-            <span class="playlist-cover podcast-cover"><svg class="icon"><use href="#i-mic"/></svg></span>
+            <span class="playlist-cover podcast-cover">
+              <img id="podcast-show-img" alt="" class="hidden">
+              <svg class="icon"><use href="#i-mic"/></svg>
+            </span>
             <div class="podcast-show-meta">
               <div id="podcast-show-name" class="podcast-show-name">Diocast · Diolinux</div>
               <div id="podcast-show-desc" class="podcast-show-desc">O podcast do Diolinux sobre Linux, open source e tecnologia.</div>
             </div>
+            <button id="btn-podcast-spotify" class="btn subtle" type="button">Spotify</button>
             <button id="btn-podcast-site" class="btn subtle" type="button">Abrir site</button>
           </div>
           <div id="podcast-episodes" class="track-list podcast-episodes"></div>

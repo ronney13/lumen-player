@@ -94,6 +94,8 @@ const els = {
   podcastShow: $('#podcast-show'),
   podcastShowName: $('#podcast-show-name'),
   podcastShowDesc: $('#podcast-show-desc'),
+  podcastShowImg: $('#podcast-show-img'),
+  btnPodcastSpotify: $('#btn-podcast-spotify'),
   podcastHint: $('#podcast-hint'),
   podcastEpisodes: $('#podcast-episodes'),
   podcastMore: $('#podcast-more'),
@@ -503,6 +505,12 @@ function renderAll() {
 // ------------------------------------------------------------------ capas
 async function loadCover(track) {
   if (!track) return;
+  if (track.coverUrl) {
+    if (currentTrack() !== track) return;
+    state.cover = track.coverUrl;
+    renderNowPlaying();
+    return;
+  }
   let cover = state.coverCache.get(track.path);
   if (cover === undefined) {
     cover = await appApi.getCover(track.path);
@@ -1188,6 +1196,13 @@ function parsePodcastFeed(xml) {
     const found = node.getElementsByTagName(tag)[0];
     return found ? (found.textContent || '').trim() : '';
   };
+  const imageOf = (node) => {
+    const itunes = node.getElementsByTagName('itunes:image')[0];
+    if (itunes && itunes.getAttribute('href')) return itunes.getAttribute('href');
+    const plain = node.getElementsByTagName('image')[0];
+    const url = plain && plain.getElementsByTagName('url')[0];
+    return url ? (url.textContent || '').trim() : '';
+  };
   const channel = doc.getElementsByTagName('channel')[0] || doc;
   const episodes = [];
   for (const item of doc.getElementsByTagName('item')) {
@@ -1200,11 +1215,14 @@ function parsePodcastFeed(xml) {
       url,
       date: text(item, 'pubDate'),
       duration: parsePodcastDuration(text(item, 'itunes:duration')),
+      image: imageOf(item),
+      description: text(item, 'itunes:summary') || text(item, 'description'),
     });
   }
   return {
     title: text(channel, 'title') || 'Podcast',
     description: text(channel, 'description') || '',
+    image: imageOf(channel),
     episodes,
   };
 }
@@ -1229,6 +1247,14 @@ async function loadPodcast({ force = false } = {}) {
     els.podcastEmpty.classList.add('hidden');
     if (els.podcastShowName) {
       els.podcastShowName.textContent = `${state.podcast.title} · Diolinux`;
+    }
+    if (els.podcastShowImg) {
+      if (state.podcast.image) {
+        els.podcastShowImg.src = state.podcast.image;
+        els.podcastShowImg.classList.remove('hidden');
+      } else {
+        els.podcastShowImg.classList.add('hidden');
+      }
     }
     renderPodcastEpisodes();
   } catch (error) {
@@ -1255,6 +1281,7 @@ function playPodcastEpisode(episode) {
       album: 'Diocast',
       duration: episode.duration,
       ext: 'mp3',
+      coverUrl: episode.image || (state.podcast && state.podcast.image) || '',
       addedAt: Date.now(),
     });
     index = state.tracks.length - 1;
@@ -1292,6 +1319,7 @@ function renderPodcastEpisodes() {
       el('div', 'track-duration', episode.duration ? fmtTime(episode.duration) : '—'),
     );
     row.addEventListener('dblclick', () => playPodcastEpisode(episode));
+    if (episode.description) row.title = episode.description;
     els.podcastEpisodes.append(row);
   });
   if (els.podcastMore) {
@@ -1507,6 +1535,7 @@ function bindEvents() {
     renderPodcastEpisodes();
   });
   els.btnPodcastSite.addEventListener('click', () => appApi.openExternal('https://diolinux.com.br/podcast'));
+  els.btnPodcastSpotify.addEventListener('click', () => appApi.openExternal('https://open.spotify.com/show/1kcAbYFSTkfbwm01y4g7vR'));
 
   els.seek.addEventListener('input', () => {
     seeking = true;

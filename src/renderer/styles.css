@@ -1764,7 +1764,14 @@ button:focus:not(:focus-visible) {
   flex: none;
 }
 
-.podcast-cover { color: var(--accent-2); }
+.podcast-cover { color: var(--accent-2); overflow: hidden; }
+
+.podcast-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
 
 .podcast-show-meta { min-width: 0; flex: 1; }
 
