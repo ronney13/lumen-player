@@ -6,7 +6,8 @@
 
 const $ = (selector) => document.querySelector(selector);
 const appApi = window.api;
-const audio = $('#audio');
+let audio = $('#audio');
+let audioRouted = false; // true quando o elemento atual foi ligado ao grafo de Web Audio (EQ)
 
 const els = {
   // lista
@@ -237,6 +238,7 @@ let audioCtx = null;
 let sourceNode = null;
 let eqFilters = [];
 let analyser = null;
+let analyserConnected = false;
 let eqAnimFrame = null;
 
 // ------------------------------------------------------------------- tema
@@ -512,27 +514,57 @@ async function loadCover(track) {
 }
 
 // ------------------------------------------------------------ equalizador
+// Recria o elemento <audio> limpo (sem grafo de Web Audio). Necessário ao
+// trocar de música local (com EQ) para stream remoto (rádio/podcast): um
+// MediaElementSource sobre áudio cross-origin sem CORS deixaria o som mudo.
+function freshAudioElement() {
+  const old = audio;
+  try {
+    old.pause();
+    old.removeAttribute('src');
+    old.load();
+  } catch { /* ignora */ }
+  const next = document.createElement('audio');
+  next.id = 'audio';
+  next.preload = 'metadata';
+  old.replaceWith(next);
+  audio = next;
+  audioRouted = false;
+  sourceNode = null;
+  audio.volume = state.volume;
+  audio.muted = state.muted;
+  bindAudioEvents();
+}
+
 function ensureAudioGraph() {
-  if (audioCtx) return;
   const Ctx = window.AudioContext || window.webkitAudioContext;
   if (!Ctx) return;
-  audioCtx = new Ctx();
+  if (!audioCtx) audioCtx = new Ctx();
+  if (!analyser) {
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 64;
+  }
+  if (!eqFilters.length) {
+    eqFilters = EQ_FREQS.map((freq, i) => {
+      const f = audioCtx.createBiquadFilter();
+      if (i === 0) f.type = 'lowshelf';
+      else if (i === EQ_FREQS.length - 1) f.type = 'highshelf';
+      else { f.type = 'peaking'; f.Q.value = 1.05; }
+      f.frequency.value = freq;
+      f.gain.value = 0;
+      return f;
+    });
+  }
+  if (sourceNode) return;
   sourceNode = audioCtx.createMediaElementSource(audio);
-  analyser = audioCtx.createAnalyser();
-  analyser.fftSize = 64;
-  eqFilters = EQ_FREQS.map((freq, i) => {
-    const f = audioCtx.createBiquadFilter();
-    if (i === 0) f.type = 'lowshelf';
-    else if (i === EQ_FREQS.length - 1) f.type = 'highshelf';
-    else { f.type = 'peaking'; f.Q.value = 1.05; }
-    f.frequency.value = freq;
-    f.gain.value = 0;
-    return f;
-  });
+  audioRouted = true;
   let node = sourceNode;
   for (const f of eqFilters) { node.connect(f); node = f; }
   node.connect(analyser);
-  analyser.connect(audioCtx.destination);
+  if (!analyserConnected) {
+    analyser.connect(audioCtx.destination);
+    analyserConnected = true;
+  }
 }
 
 async function resumeAudioGraph() {
@@ -554,7 +586,9 @@ function detectGenreKey(track) {
 
 function applyEqPreset(key, { label, reason } = {}) {
   const track = currentTrack();
-  const canUseGraph = Boolean(track && !isRadioTrack(track));
+  // O grafo de Web Audio só é seguro para arquivos locais: streams remotos
+  // (rádio/podcast) sem CORS ficariam mudos se passassem por ele.
+  const canUseGraph = Boolean(track && !isRemoteTrack(track));
   if (canUseGraph) ensureAudioGraph();
   const preset = EQ_PRESETS[key] || EQ_PRESETS.flat;
   if (eqFilters.length) {
@@ -619,6 +653,10 @@ function drawEqBars() {
 // ------------------------------------------------------------------ rádios
 function isRadioTrack(track) {
   return Boolean(track && track.isRadio);
+}
+
+function isRemoteTrack(track) {
+  return Boolean(track && /^https?:/i.test(String(track.url || '')));
 }
 
 function renderOnline() {
@@ -835,6 +873,8 @@ function renderPlaylists() {
 function playIndex(index, { autoplay = true } = {}) {
   const track = state.tracks[index];
   if (!track) return;
+  const remote = isRemoteTrack(track);
+  if (remote && audioRouted) freshAudioElement();
   state.index = index;
   state.selected = index;
   state.cover = null;
@@ -842,7 +882,7 @@ function playIndex(index, { autoplay = true } = {}) {
   audio.load();
   syncEqualizer();
   if (autoplay) {
-    if (!isRadioTrack(track)) resumeAudioGraph();
+    if (!remote) resumeAudioGraph();
     audio.play().catch(() => { /* o evento error trata */ });
   }
   renderAll();
@@ -857,7 +897,7 @@ function togglePlay() {
     return;
   }
   if (audio.paused) {
-    if (!isRadioTrack(currentTrack())) resumeAudioGraph();
+    if (!isRemoteTrack(currentTrack())) resumeAudioGraph();
     audio.play().catch(() => { /* o evento error trata */ });
   } else {
     audio.pause();
@@ -1378,7 +1418,7 @@ async function saveUpdateConfig() {
 }
 
 // ----------------------------------------------------------------- eventos
-function bindEvents() {
+function bindAudioEvents() {
   audio.addEventListener('play', () => {
     state.playing = true;
     renderNowPlaying();
@@ -1427,7 +1467,10 @@ function bindEvents() {
       renderNowPlaying();
     }
   });
+}
 
+function bindEvents() {
+  bindAudioEvents();
   els.play.addEventListener('click', togglePlay);
   els.prev.addEventListener('click', prev);
   els.next.addEventListener('click', () => next());
