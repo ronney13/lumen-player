@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 
 const { app, BrowserWindow, dialog, ipcMain, net, shell } = require('electron');
 const fs = require('node:fs');
@@ -12,7 +12,7 @@ const { createUpdater, AUDIO_EXTENSIONS } = require('./updater');
 const APP_NAME = 'Lumen Player';
 const SMOKE_TEST = process.argv.includes('--smoke-test');
 
-// Catálogo de podcasts embutidos no app (feeds RSS públicos).
+// CatÃ¡logo de podcasts embutidos no app (feeds RSS pÃºblicos).
 const PODCAST_CATALOG = [
   {
     id: 'diocast',
@@ -68,7 +68,7 @@ async function expandPaths(paths) {
       if (stat.isDirectory()) out.push(...await scanFolder(p));
       else if (stat.isFile() && isAudioFile(p)) out.push(p);
     } catch {
-      /* caminho inválido: ignora */
+      /* caminho invÃ¡lido: ignora */
     }
   }
   return [...new Set(out)];
@@ -113,7 +113,7 @@ async function readMetadata(paths) {
     return track;
   }
 
-  // Lê os metadados em paralelo (limitado) para acelerar pastas grandes,
+  // LÃª os metadados em paralelo (limitado) para acelerar pastas grandes,
   // mantendo a ordem original dos arquivos.
   const CONCURRENCY = 8;
   let cursor = 0;
@@ -221,7 +221,7 @@ function collectCliPaths() {
     try {
       if (fs.existsSync(arg) && isAudioFile(arg)) openPaths.push(path.resolve(arg));
     } catch {
-      /* argumento não é caminho */
+      /* argumento nÃ£o Ã© caminho */
     }
   }
 }
@@ -236,10 +236,10 @@ function registerIpc() {
 
   ipcMain.handle('dialog:open-files', async () => {
     const result = await dialog.showOpenDialog(mainWindow, {
-      title: 'Adicionar músicas',
+      title: 'Adicionar mÃºsicas',
       properties: ['openFile', 'multiSelections'],
       filters: [
-        { name: 'Áudio', extensions: AUDIO_EXTENSIONS },
+        { name: 'Ãudio', extensions: AUDIO_EXTENSIONS },
         { name: 'Todos os arquivos', extensions: ['*'] },
       ],
     });
@@ -248,7 +248,7 @@ function registerIpc() {
 
   ipcMain.handle('dialog:open-folder', async () => {
     const result = await dialog.showOpenDialog(mainWindow, {
-      title: 'Adicionar pasta de músicas',
+      title: 'Adicionar pasta de mÃºsicas',
       properties: ['openDirectory'],
     });
     return result.canceled ? null : result.filePaths[0];
@@ -286,7 +286,7 @@ function registerIpc() {
   });
 
   ipcMain.handle('shell:open-default-apps', async () => {
-    // Abre as Configurações do Windows na tela de apps padrão.
+    // Abre as ConfiguraÃ§Ãµes do Windows na tela de apps padrÃ£o.
     // O deep-link por app registrado funciona no Windows 11; o fallback abre a tela geral.
     const candidates = [
       'ms-settings:defaultapps?registeredAppUser=LumenPlayer',
@@ -297,7 +297,7 @@ function registerIpc() {
         await shell.openExternal(uri);
         return true;
       } catch {
-        /* tenta o próximo */
+        /* tenta o prÃ³ximo */
       }
     }
     return false;
@@ -310,7 +310,7 @@ function registerIpc() {
   ipcMain.handle('updates:get-config', () => ({
     url: updater.getUrl(),
     auto: Boolean(store.get('autoUpdate', true)),
-    autoInstall: Boolean(store.get('autoInstallUpdates', true)),
+    autoInstall: Boolean(store.get('autoInstallUpdates', false)),
   }));
   ipcMain.handle('updates:set-config', (_event, config) => {
     if (config && typeof config.url === 'string') store.set('updateUrl', config.url.trim());
@@ -322,7 +322,7 @@ function registerIpc() {
     return {
       url: updater.getUrl(),
       auto: Boolean(store.get('autoUpdate', true)),
-      autoInstall: Boolean(store.get('autoInstallUpdates', true)),
+      autoInstall: Boolean(store.get('autoInstallUpdates', false)),
     };
   });
 
@@ -346,7 +346,7 @@ function makeTestWav() {
   const sampleRate = 44100;
   const seconds = 2;
   const frames = sampleRate * seconds;
-  const dataSize = frames * 2 * 2; // 16-bit estéreo
+  const dataSize = frames * 2 * 2; // 16-bit estÃ©reo
   const buffer = Buffer.alloc(44 + dataSize);
   buffer.write('RIFF', 0);
   buffer.writeUInt32LE(36 + dataSize, 4);
@@ -529,14 +529,14 @@ if (!gotLock) {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
 
-    // Ao abrir o app (inclusive pelo atalho), verifica se há versão nova.
+    // Ao abrir o app (inclusive pelo atalho), verifica se hÃ¡ versÃ£o nova.
     // Com "instalar automaticamente" ligado, baixa e instala sozinho;
-    // senão, o renderer mostra o popup com o botão "Atualizar agora".
+    // senÃ£o, o renderer mostra o popup com o botÃ£o "Atualizar agora".
     if (!SMOKE_TEST && store.get('autoUpdate', true) && updater.getUrl()) {
       setTimeout(async () => {
         try {
           const checked = await updater.check();
-          if (store.get('autoInstallUpdates', true)
+          if (store.get('autoInstallUpdates', false)
             && checked && checked.status === 'available') {
             const downloaded = await updater.download();
             if (downloaded && downloaded.status === 'ready') {

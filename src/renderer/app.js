@@ -513,7 +513,7 @@ async function refreshConfigView() {
   syncThemeButtons();
   try {
     const config = await appApi.updateConfig();
-    if (els.setAutoInstall) els.setAutoInstall.checked = config.autoInstall !== false;
+    if (els.setAutoInstall) els.setAutoInstall.checked = Boolean(config.autoInstall);
   } catch { /* ignora */ }
 }
 
