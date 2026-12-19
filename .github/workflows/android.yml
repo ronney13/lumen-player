@@ -1,0 +1,52 @@
+name: Android
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install mobile dependencies
+        run: |
+          cd mobile
+          npm install
+
+      - name: Prepare web assets
+        run: node tools/sync-mobile-web.js
+
+      - name: Add Android platform
+        run: |
+          cd mobile
+          npx cap add android
+          npx cap sync android
+
+      - name: Build APK (debug)
+        run: |
+          cd mobile/android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumen-android-apk
+          if-no-files-found: error
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk

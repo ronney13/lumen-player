@@ -1,0 +1,8 @@
+{
+  "appId": "com.lumen.player",
+  "appName": "Lumen Player",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}

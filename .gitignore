@@ -1,5 +1,9 @@
 ﻿node_modules/
 release/
+mobile/node_modules/
+mobile/www/
+mobile/android/
+mobile/ios/
 *.log
 .DS_Store
 Thumbs.db
