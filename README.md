@@ -109,7 +109,11 @@ node ../tools/sync-mobile-web.js
 npx cap add android
 npx cap sync android
 ```
-O APK de debug sai em `mobile/android/app/build/outputs/apk/debug/app-debug.apk`.
+A cada tag `v*` o Actions gera e anexa na Release:
+- `LumenPlayer-x.x.x-android.apk` — APK assinado (instala direto no celular)
+- `LumenPlayer-x.x.x-android.aab` — pacote assinado para publicar na **Google Play Store**
+
+A assinatura usa um keystore guardado fora do repositório (segredos `LUMEN_KEYSTORE_BASE64`, `LUMEN_KEYSTORE_PASSWORD`, `LUMEN_KEY_PASSWORD` no GitHub). Para a Play Store é preciso uma conta Google Play Developer e enviar o `.aab` pelo Play Console.
 
 **iPhone/iPad** (precisa de um Mac com Xcode):
 ```bash
