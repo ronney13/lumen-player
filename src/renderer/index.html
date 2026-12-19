@@ -343,6 +343,22 @@
                     allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
                     referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
           </div>
+          <div id="youtube-controls" class="youtube-controls hidden">
+            <div class="yt-controls">
+              <button id="yt-back" class="icon-btn" title="Voltar 10s" type="button"><svg class="icon"><use href="#i-prev"/></svg></button>
+              <button id="yt-play" class="play-btn" title="Reproduzir/Pausar" type="button"><svg class="icon"><use href="#i-play"/></svg></button>
+              <button id="yt-fwd" class="icon-btn" title="Avançar 10s" type="button"><svg class="icon"><use href="#i-next"/></svg></button>
+            </div>
+            <div class="yt-seek-row">
+              <span id="yt-time" class="time">0:00</span>
+              <input id="yt-seek" class="range" type="range" min="0" max="1000" value="0" aria-label="Progresso do YouTube">
+              <span id="yt-dur" class="time">0:00</span>
+            </div>
+            <div class="yt-volume">
+              <button id="yt-mute" class="icon-btn" title="Mudo" type="button"><svg class="icon"><use href="#i-volume"/></svg></button>
+              <input id="yt-volume" class="range volume-range" type="range" min="0" max="100" value="100" aria-label="Volume do YouTube">
+            </div>
+          </div>
         </div>
       </section>
 

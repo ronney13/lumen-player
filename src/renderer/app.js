@@ -116,6 +116,15 @@ const els = {
   youtubeUrl: $('#youtube-url'),
   youtubeFrame: $('#youtube-frame'),
   youtubePlaceholder: $('#youtube-placeholder'),
+  youtubeControls: $('#youtube-controls'),
+  ytPlay: $('#yt-play'),
+  ytBack: $('#yt-back'),
+  ytFwd: $('#yt-fwd'),
+  ytSeek: $('#yt-seek'),
+  ytTime: $('#yt-time'),
+  ytDur: $('#yt-dur'),
+  ytMute: $('#yt-mute'),
+  ytVolume: $('#yt-volume'),
   btnYoutubePlay: $('#btn-youtube-play'),
   btnYoutubeMusic: $('#btn-youtube-music'),
   // podcasts
@@ -1524,10 +1533,124 @@ function playYouTube() {
     els.youtubeUrl.focus();
     return;
   }
-  els.youtubeFrame.src = `https://www.youtube.com/embed/${id}?autoplay=1&rel=0`;
+  yt.ready = false;
+  yt.fallback = false;
+  yt.playing = false;
+  yt.current = 0;
+  yt.duration = 0;
+  yt.updatedAt = Date.now();
+  els.youtubeFrame.src = `https://www.youtube.com/embed/${id}?autoplay=1&rel=0&enablejsapi=1&controls=0`;
   els.youtubeFrame.classList.remove('hidden');
   if (els.youtubePlaceholder) els.youtubePlaceholder.classList.add('hidden');
+  els.youtubeControls.classList.remove('hidden');
+  renderYtControls();
+  clearTimeout(yt.fallbackTimer);
+  yt.fallbackTimer = setTimeout(ytFallback, 6000);
+  clearInterval(yt.tick);
+  yt.tick = setInterval(() => {
+    if (state.view === 'youtube') renderYtControls();
+  }, 500);
   showToast('Tocando no player do YouTube.');
+}
+
+// Controles do Lumen sobre o player oficial do YouTube (postMessage).
+const yt = {
+  ready: false,
+  fallback: false,
+  playing: false,
+  current: 0,
+  duration: 0,
+  volume: 100,
+  muted: false,
+  updatedAt: 0,
+  tick: null,
+  fallbackTimer: null,
+};
+
+function ytPost(func, args = []) {
+  const frame = els.youtubeFrame;
+  if (!frame || !frame.contentWindow) return;
+  frame.contentWindow.postMessage(
+    JSON.stringify({ event: 'command', func, args }),
+    'https://www.youtube.com',
+  );
+}
+
+function ytListen() {
+  const frame = els.youtubeFrame;
+  if (!frame || !frame.contentWindow) return;
+  frame.contentWindow.postMessage(
+    JSON.stringify({ event: 'listening', id: 'lumen-yt', channel: 'widget' }),
+    'https://www.youtube.com',
+  );
+}
+
+function onYouTubeMessage(event) {
+  if (!/^https:\/\/(www\.)?youtube(-nocookie)?\.com$/.test(event.origin || '')) return;
+  let data;
+  try {
+    data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
+  } catch {
+    return;
+  }
+  if (!data || data.event !== 'infoDelivery' || !data.info) return;
+  const info = data.info;
+  yt.ready = true;
+  if (typeof info.currentTime === 'number') yt.current = info.currentTime;
+  if (typeof info.duration === 'number' && info.duration > 0) yt.duration = info.duration;
+  if (typeof info.playerState === 'number') yt.playing = info.playerState === 1;
+  if (typeof info.volume === 'number') {
+    yt.volume = info.volume;
+    yt.muted = info.muted === true;
+  }
+  yt.updatedAt = Date.now();
+  renderYtControls();
+}
+
+function ytPosition() {
+  if (!yt.playing) return yt.current;
+  const elapsed = (Date.now() - yt.updatedAt) / 1000;
+  return Math.min(yt.duration || Infinity, yt.current + Math.max(0, elapsed));
+}
+
+function renderYtControls() {
+  if (!els.youtubeControls) return;
+  const position = ytPosition();
+  if (els.ytTime) els.ytTime.textContent = fmtTime(position);
+  if (els.ytDur) els.ytDur.textContent = yt.duration ? fmtTime(yt.duration) : '--:--';
+  if (els.ytSeek && yt.duration) {
+    els.ytSeek.value = String(Math.round((position / yt.duration) * 1000));
+    setFill(els.ytSeek, (position / yt.duration) * 100);
+  }
+  if (els.ytPlay) {
+    els.ytPlay.querySelector('use').setAttribute('href', yt.playing ? '#i-pause' : '#i-play');
+  }
+  if (els.ytMute) {
+    els.ytMute.querySelector('use').setAttribute(
+      'href', yt.muted || !yt.volume ? '#i-mute' : '#i-volume',
+    );
+  }
+  if (els.ytVolume && document.activeElement !== els.ytVolume) {
+    els.ytVolume.value = String(yt.muted ? 0 : yt.volume);
+  }
+}
+
+function ytSeekBy(seconds) {
+  const target = Math.max(0, Math.min(yt.duration || Infinity, ytPosition() + seconds));
+  ytPost('seekTo', [target, true]);
+  yt.current = target;
+  yt.updatedAt = Date.now();
+  renderYtControls();
+}
+
+function ytFallback() {
+  if (yt.ready || yt.fallback) return;
+  yt.fallback = true;
+  const id = youTubeId(els.youtubeUrl.value);
+  if (!id) return;
+  els.youtubeFrame.src = `https://www.youtube.com/embed/${id}?autoplay=1&rel=0`;
+  if (els.youtubeControls) els.youtubeControls.classList.add('hidden');
+  showToast('Usando os controles do próprio YouTube.');
 }
 
 // -------------------------------------------------------------- atualizações
@@ -1813,6 +1936,39 @@ function bindEvents() {
     if (event.key === 'Enter') playYouTube();
   });
   els.btnYoutubeMusic.addEventListener('click', () => appApi.openExternal('https://music.youtube.com/'));
+  window.addEventListener('message', onYouTubeMessage);
+  els.youtubeFrame.addEventListener('load', () => {
+    if (!yt.fallback && !els.youtubeFrame.classList.contains('hidden')) ytListen();
+  });
+  els.ytPlay.addEventListener('click', () => {
+    ytPost(yt.playing ? 'pauseVideo' : 'playVideo');
+    yt.playing = !yt.playing;
+    yt.updatedAt = Date.now();
+    renderYtControls();
+  });
+  els.ytBack.addEventListener('click', () => ytSeekBy(-10));
+  els.ytFwd.addEventListener('click', () => ytSeekBy(10));
+  els.ytSeek.addEventListener('change', () => {
+    if (!yt.duration) return;
+    const seconds = yt.duration * (Number(els.ytSeek.value) / 1000);
+    ytPost('seekTo', [seconds, true]);
+    yt.current = seconds;
+    yt.updatedAt = Date.now();
+    renderYtControls();
+  });
+  els.ytVolume.addEventListener('input', () => {
+    const volume = Number(els.ytVolume.value);
+    yt.volume = volume;
+    yt.muted = volume === 0;
+    ytPost('setVolume', [volume]);
+    if (volume > 0) ytPost('unMute');
+    renderYtControls();
+  });
+  els.ytMute.addEventListener('click', () => {
+    yt.muted = !yt.muted;
+    ytPost(yt.muted ? 'mute' : 'unMute');
+    renderYtControls();
+  });
 
   // arrastar e soltar
   let dragDepth = 0;
