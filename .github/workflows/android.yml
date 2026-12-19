@@ -12,6 +12,11 @@ permissions:
 jobs:
   build-android:
     runs-on: ubuntu-latest
+    env:
+      LUMEN_KEYSTORE_PATH: ${{ github.workspace }}/lumen-release.p12
+      LUMEN_KEYSTORE_PASSWORD: ${{ secrets.LUMEN_KEYSTORE_PASSWORD }}
+      LUMEN_KEY_PASSWORD: ${{ secrets.LUMEN_KEY_PASSWORD }}
+      LUMEN_KEY_ALIAS: lumen
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -30,40 +35,60 @@ jobs:
       - name: Install mobile dependencies
         run: |
           cd mobile
-          npm install
+          npm ci
 
-      - name: Prepare web assets
-        run: node tools/sync-mobile-web.js
+      - name: Prepare web assets and version
+        run: |
+          node tools/sync-mobile-web.js
+          node tools/set-android-version.js
 
-      - name: Add Android platform
+      - name: Sync Android project
         run: |
           cd mobile
-          npx cap add android
           npx cap sync android
 
-      - name: Build APK (debug)
+      - name: Decode signing keystore
+        env:
+          LUMEN_KEYSTORE_BASE64: ${{ secrets.LUMEN_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$LUMEN_KEYSTORE_BASE64" ]; then
+            echo "$LUMEN_KEYSTORE_BASE64" | base64 -d > "$LUMEN_KEYSTORE_PATH"
+          else
+            echo "Sem keystore configurado; o build de release usará a assinatura de debug."
+          fi
+
+      - name: Build APK (debug + release) and AAB
         run: |
           cd mobile/android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug assembleRelease bundleRelease --no-daemon
 
-      - name: Upload APK
+      - name: Clean keystore
+        if: always()
+        run: rm -f "$LUMEN_KEYSTORE_PATH"
+
+      - name: Upload Android artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: lumen-android-apk
+          name: lumen-android
           if-no-files-found: error
-          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            mobile/android/app/build/outputs/apk/debug/app-debug.apk
+            mobile/android/app/build/outputs/apk/release/app-release.apk
+            mobile/android/app/build/outputs/bundle/release/app-release.aab
 
-      - name: Attach APK to GitHub Release
+      - name: Attach APK and AAB to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          cp mobile/android/app/build/outputs/apk/debug/app-debug.apk "LumenPlayer-${VERSION}-android.apk"
+          cp mobile/android/app/build/outputs/apk/release/app-release.apk "LumenPlayer-${VERSION}-android.apk"
+          cp mobile/android/app/build/outputs/bundle/release/app-release.aab "LumenPlayer-${VERSION}-android.aab"
           for i in $(seq 1 30); do
             if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-              gh release upload "$GITHUB_REF_NAME" "LumenPlayer-${VERSION}-android.apk" \
+              gh release upload "$GITHUB_REF_NAME" \
+                "LumenPlayer-${VERSION}-android.apk" "LumenPlayer-${VERSION}-android.aab" \
                 --repo "$GITHUB_REPOSITORY" --clobber
               exit 0
             fi
