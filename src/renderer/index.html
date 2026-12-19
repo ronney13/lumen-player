@@ -93,6 +93,13 @@
     <symbol id="i-heart-fill" viewBox="0 0 24 24">
       <path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.3 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z" fill="currentColor"/>
     </symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="3.2"/>
+      <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.56-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.08a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.08a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/>
+    </symbol>
+    <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+      <circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/>
+    </symbol>
   </svg>
 
   <!-- ================================================================ barra -->
@@ -203,6 +210,9 @@
         <button class="view-tab" data-view-tab="podcasts" type="button" role="tab" aria-selected="false">
           <svg class="icon"><use href="#i-mic"/></svg> Podcasts
         </button>
+        <button class="view-tab" data-view-tab="config" type="button" role="tab" aria-selected="false">
+          <svg class="icon"><use href="#i-gear"/></svg> Configurações
+        </button>
       </nav>
 
       <section id="view-library" class="library view">
@@ -299,6 +309,93 @@
           <div class="empty-icon"><svg class="icon"><use href="#i-mic"/></svg></div>
           <h3 id="podcast-empty-title">Carregando episódios…</h3>
           <p id="podcast-empty-text">Buscando o feed do podcast.</p>
+        </div>
+      </section>
+
+      <section id="view-config" class="library view hidden">
+        <header class="library-head">
+          <h2>Configurações</h2>
+          <span class="online-hint">Ajustes do Lumen Player</span>
+        </header>
+        <div class="settings-scroll">
+          <div class="settings-group">
+            <h3>Aparência</h3>
+            <div class="setting-row">
+              <div class="setting-text">
+                <div class="setting-name">Tema</div>
+                <div class="setting-desc">Claro ou escuro (com efeito de vidro).</div>
+              </div>
+              <div class="seg">
+                <button id="set-theme-dark" class="seg-btn active" type="button">Escuro</button>
+                <button id="set-theme-light" class="seg-btn" type="button">Claro</button>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div class="setting-text">
+                <div class="setting-name">Efeito de vidro (blur)</div>
+                <div class="setting-desc">Desfoque translúcido nos painéis e botões.</div>
+              </div>
+              <label class="switch">
+                <input id="set-blur" type="checkbox" checked>
+                <span class="switch-knob"></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <h3>Equalizador</h3>
+            <div class="setting-row">
+              <div class="setting-text">
+                <div class="setting-name">Modo do equalizador</div>
+                <div class="setting-desc">Automático pelo gênero ou manual (por gênero).</div>
+              </div>
+              <select id="set-eq-mode" class="eq-select setting-select">
+                <option value="auto">Automático (gênero)</option>
+                <option value="manual">Manual (por gênero)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <h3>Atualizações</h3>
+            <div class="setting-row">
+              <div class="setting-text">
+                <div class="setting-name">Versão instalada</div>
+                <div class="setting-desc" id="set-version">-</div>
+              </div>
+              <button id="set-check-updates" class="btn" type="button">Verificar atualizações</button>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <h3>Sistema</h3>
+            <div class="setting-row">
+              <div class="setting-text">
+                <div class="setting-name">Player padrão</div>
+                <div class="setting-desc">Abrir as Configurações do Windows para escolher o Lumen.</div>
+              </div>
+              <button id="set-default-app" class="btn" type="button">Definir como padrão</button>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <h3>Sobre o programa</h3>
+            <div class="about-card">
+              <span class="brand-mark about-mark"><svg class="icon"><use href="#i-wave"/></svg></span>
+              <div class="about-info">
+                <div class="about-name">Lumen Player <span id="about-version" class="about-version"></span></div>
+                <p class="about-desc">
+                  Player de música elegante e simples para Windows e Linux. Toca sua biblioteca local,
+                  rádios online do Brasil e podcasts, com equalizador automático por gênero.
+                </p>
+                <div class="about-links">
+                  <button id="about-github" class="btn subtle" type="button">GitHub</button>
+                  <button id="about-releases" class="btn subtle" type="button">Releases</button>
+                  <span class="about-meta">MIT · Electron · feito com ♥</span>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
     </main>

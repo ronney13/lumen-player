@@ -1871,6 +1871,194 @@ button:focus:not(:focus-visible) {
 :root[data-theme="light"] .lib-tab.active { background: rgba(139,92,246,.12); color: #4c2d8f; }
 :root[data-theme="light"] .playlist-cover { color: #6d28d9; }
 
+/* ---------------------------------------------------- vidro líquido / botões */
+.btn,
+.icon-btn,
+.ghost-btn,
+.side-btn,
+.seg-btn {
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 6px 18px rgba(0, 0, 0, 0.16);
+}
+
+.btn.primary {
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.92), rgba(34, 211, 238, 0.55));
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.btn.danger {
+  background: linear-gradient(135deg, rgba(251, 113, 133, 0.32), rgba(244, 63, 94, 0.1));
+  border: 1px solid rgba(251, 113, 133, 0.5);
+  color: #ffe4e6;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.25);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 6px 18px rgba(244, 63, 94, 0.18);
+}
+
+.btn.danger:hover {
+  background: linear-gradient(135deg, rgba(251, 113, 133, 0.45), rgba(244, 63, 94, 0.18));
+}
+
+.ghost-btn:hover {
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 6px 18px rgba(244, 63, 94, 0.14);
+}
+
+/* desliga o vidro (configurações) */
+:root[data-blur="off"] .sidebar,
+:root[data-blur="off"] .library,
+:root[data-blur="off"] .playerbar,
+:root[data-blur="off"] .hero,
+:root[data-blur="off"] .modal,
+:root[data-blur="off"] .toast,
+:root[data-blur="off"] .drop-inner,
+:root[data-blur="off"] .view-tabs,
+:root[data-blur="off"] .btn,
+:root[data-blur="off"] .icon-btn,
+:root[data-blur="off"] .ghost-btn,
+:root[data-blur="off"] .side-btn,
+:root[data-blur="off"] .seg-btn,
+:root[data-blur="off"] .update-popup,
+:root[data-blur="off"] .online-card,
+:root[data-blur="off"] .playlist-card,
+:root[data-blur="off"] .eq-sliders {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* --------------------------------------------------------- configurações */
+.settings-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.settings-group {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--panel);
+  padding: 14px 16px;
+}
+
+.settings-group h3 {
+  margin: 0 0 10px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 0;
+}
+
+.setting-row + .setting-row { border-top: 1px solid var(--border); }
+
+.setting-text { flex: 1; min-width: 0; }
+
+.setting-name { font-size: 12.5px; font-weight: 600; color: var(--text); }
+
+.setting-desc { margin-top: 2px; font-size: 11px; color: var(--faint); }
+
+.setting-select { width: 210px; }
+
+.seg {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+}
+
+.seg-btn {
+  height: 28px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--faint);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.seg-btn.active {
+  color: var(--text);
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.35), rgba(34, 211, 238, 0.15));
+  border-color: rgba(139, 92, 246, 0.4);
+}
+
+.switch { position: relative; display: inline-block; width: 42px; height: 24px; flex: none; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.switch-knob {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: background .15s, border-color .15s;
+}
+.switch-knob::before {
+  content: "";
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  left: 3px;
+  top: 3px;
+  border-radius: 50%;
+  background: var(--faint);
+  transition: transform .15s, background .15s;
+}
+.switch input:checked + .switch-knob {
+  background: linear-gradient(135deg, rgba(139, 92, 246, .6), rgba(34, 211, 238, .35));
+  border-color: rgba(139, 92, 246, .5);
+}
+.switch input:checked + .switch-knob::before {
+  transform: translateX(18px);
+  background: #fff;
+}
+
+.about-card {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 6px 0 2px;
+}
+
+.about-mark { width: 44px; height: 44px; border-radius: 12px; flex: none; }
+
+.about-info { min-width: 0; }
+
+.about-name { font-size: 14px; font-weight: 700; color: var(--text); }
+
+.about-version { font-size: 11px; color: var(--faint); font-weight: 500; margin-left: 4px; }
+
+.about-desc {
+  margin: 6px 0 10px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--dim);
+  max-width: 560px;
+}
+
+.about-links { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.about-meta { font-size: 10.5px; color: var(--faint); }
+
+:root[data-theme="light"] .settings-group { background: rgba(255, 255, 255, .72); }
+:root[data-theme="light"] .switch-knob { background: rgba(255, 255, 255, .8); }
+
 /* ------------------------------------------------------------ responsivo */
 @media (max-width: 1040px) {
   .shell {

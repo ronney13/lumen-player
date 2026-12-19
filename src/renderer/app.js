@@ -82,6 +82,7 @@ const els = {
     playlists: $('#view-playlists'),
     online: $('#view-online'),
     podcasts: $('#view-podcasts'),
+    config: $('#view-config'),
   },
   emptyTitle: $('#empty-title'),
   emptyText: $('#empty-text'),
@@ -97,6 +98,17 @@ const els = {
   btnPlaylistDelete: $('#btn-playlist-delete'),
   onlineGrid: $('#online-grid'),
   onlineHint: $('#online-hint'),
+  // configurações / sobre
+  setThemeDark: $('#set-theme-dark'),
+  setThemeLight: $('#set-theme-light'),
+  setBlur: $('#set-blur'),
+  setEqMode: $('#set-eq-mode'),
+  setVersion: $('#set-version'),
+  setCheckUpdates: $('#set-check-updates'),
+  setDefaultApp: $('#set-default-app'),
+  aboutVersion: $('#about-version'),
+  aboutGithub: $('#about-github'),
+  aboutReleases: $('#about-releases'),
   // podcasts
   podcastShow: $('#podcast-show'),
   podcastShowName: $('#podcast-show-name'),
@@ -126,6 +138,8 @@ const state = {
   theme: 'dark',
   eqPreset: 'auto',
   eqCustom: [0, 0, 0, 0, 0, 0, 0, 0],
+  eqByGenre: {},
+  blur: true,
   view: 'library',
   libFilter: 'all',
   favorites: new Set(),
@@ -264,6 +278,7 @@ function applyTheme(theme, { persist = true } = {}) {
   els.theme.title = label;
   els.theme.setAttribute('aria-label', label);
   appApi.setTheme(state.theme).catch(() => {});
+  syncThemeButtons();
   if (persist) persistSoon();
 }
 
@@ -460,7 +475,7 @@ function setLibFilter(filter) {
 }
 
 function setView(view) {
-  state.view = ['library', 'playlists', 'online', 'podcasts'].includes(view) ? view : 'library';
+  state.view = ['library', 'playlists', 'online', 'podcasts', 'config'].includes(view) ? view : 'library';
   for (const tab of els.viewTabs) {
     const active = tab.dataset.viewTab === state.view;
     tab.classList.toggle('active', active);
@@ -473,6 +488,28 @@ function setView(view) {
   if (state.view === 'online') renderOnline();
   if (state.view === 'podcasts') loadPodcast();
   if (state.view === 'library') renderList();
+  if (state.view === 'config') refreshConfigView();
+}
+
+// ------------------------------------------------------------ configurações
+function syncThemeButtons() {
+  if (els.setThemeDark) els.setThemeDark.classList.toggle('active', state.theme === 'dark');
+  if (els.setThemeLight) els.setThemeLight.classList.toggle('active', state.theme === 'light');
+}
+
+function applyBlur(enabled, { persist = true } = {}) {
+  state.blur = Boolean(enabled);
+  document.documentElement.dataset.blur = state.blur ? 'on' : 'off';
+  if (els.setBlur) els.setBlur.checked = state.blur;
+  if (persist) persistSoon();
+}
+
+function refreshConfigView() {
+  if (els.setVersion) els.setVersion.textContent = `Lumen Player ${info.version}`;
+  if (els.aboutVersion) els.aboutVersion.textContent = `v${info.version}`;
+  if (els.setEqMode) els.setEqMode.value = state.eqPreset === 'manual' ? 'manual' : 'auto';
+  if (els.setBlur) els.setBlur.checked = state.blur;
+  syncThemeButtons();
 }
 
 function renderNowPlaying() {
@@ -642,7 +679,15 @@ function applyEqPreset(key, { label, reason } = {}) {
 function syncEqualizer() {
   const track = currentTrack();
   if (state.eqPreset === 'manual') {
-    applyEqPreset('manual', { reason: 'Ajuste manual (não segue o gênero).' });
+    const genreKey = detectGenreKey(track);
+    const saved = state.eqByGenre[genreKey];
+    if (saved) {
+      state.eqCustom = [...saved];
+      const label = (EQ_PRESETS[genreKey] || {}).label || genreKey;
+      applyEqPreset('manual', { reason: `Ajuste manual salvo para ${label}.` });
+    } else {
+      applyEqPreset('manual', { reason: 'Ajuste manual (não segue o gênero).' });
+    }
     return;
   }
   if (state.eqPreset && state.eqPreset !== 'auto') {
@@ -677,9 +722,15 @@ function buildEqSliders() {
     input.addEventListener('input', () => {
       state.eqPreset = 'manual';
       state.eqCustom[i] = Number(input.value) || 0;
+      // memoriza o ajuste manual por gênero da faixa atual
+      const genreKey = detectGenreKey(currentTrack());
+      state.eqByGenre[genreKey] = [...state.eqCustom];
       if (els.eqPreset) els.eqPreset.value = 'manual';
       if (els.eqGenre) els.eqGenre.textContent = 'Manual';
-      if (els.eqStatus) els.eqStatus.textContent = 'Ajuste manual ativo (não segue o gênero).';
+      if (els.eqStatus) {
+        const label = (EQ_PRESETS[genreKey] || {}).label || genreKey;
+        els.eqStatus.textContent = `Ajuste manual salvo para ${label}.`;
+      }
       if (eqFilters.length) eqFilters[i].gain.value = Number(input.value) || 0;
       persistSoon();
     });
@@ -1180,6 +1231,8 @@ function persist() {
     theme: state.theme,
     eqPreset: state.eqPreset,
     eqCustom: state.eqCustom,
+    eqByGenre: state.eqByGenre,
+    blur: state.blur,
     favorites: [...state.favorites],
     playlists: state.playlists,
   }).catch(() => {});
@@ -1637,6 +1690,21 @@ function bindEvents() {
     const ok = await appApi.openDefaultApps();
     if (!ok) showToast('Abra Configurações > Aplicativos > Aplicativos padrão e escolha o Lumen Player.');
   });
+
+  // configurações / sobre
+  els.setThemeDark.addEventListener('click', () => applyTheme('dark'));
+  els.setThemeLight.addEventListener('click', () => applyTheme('light'));
+  els.setBlur.addEventListener('change', () => applyBlur(els.setBlur.checked));
+  els.setEqMode.addEventListener('change', () => {
+    state.eqPreset = els.setEqMode.value === 'manual' ? 'manual' : 'auto';
+    if (els.eqPreset) els.eqPreset.value = state.eqPreset;
+    syncEqualizer();
+    persistSoon();
+  });
+  els.setCheckUpdates.addEventListener('click', openUpdates);
+  els.setDefaultApp.addEventListener('click', () => els.defaultApp.click());
+  els.aboutGithub.addEventListener('click', () => appApi.openExternal('https://github.com/ronney13/lumen-player'));
+  els.aboutReleases.addEventListener('click', () => appApi.openExternal('https://github.com/ronney13/lumen-player/releases'));
   els.updInstall.addEventListener('click', async () => {
     if (!updateState) return;
     if (updateState.status === 'available') {
@@ -1742,6 +1810,9 @@ async function init() {
   state.eqCustom = Array.isArray(settings.eqCustom) && settings.eqCustom.length === 8
     ? settings.eqCustom.map((value) => Number(value) || 0)
     : [0, 0, 0, 0, 0, 0, 0, 0];
+  state.eqByGenre = settings.eqByGenre && typeof settings.eqByGenre === 'object'
+    && !Array.isArray(settings.eqByGenre) ? settings.eqByGenre : {};
+  state.blur = settings.blur !== false;
   state.favorites = new Set(
     Array.isArray(settings.favorites)
       ? settings.favorites.filter((key) => typeof key === 'string') : [],
@@ -1754,6 +1825,7 @@ async function init() {
     : [];
 
   applyTheme(state.theme, { persist: false });
+  applyBlur(state.blur, { persist: false });
   applyVolume(state.volume, { mute: state.muted });
   syncShuffle();
   syncRepeat();
