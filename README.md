@@ -92,6 +92,36 @@ Ao abrir o Lumen (pelo atalho), ele consulta o manifesto: com **Instalar atualiz
    ```
 3. O GitHub Actions compila no **Windows** (EXE+MSI+Portable) e no **Linux** (AppImage+deb+rpm) e publica tudo na Release automaticamente. (Também dá para rodar em **Actions → Release → Run workflow**.)
 
+## Mobile (Android / iPhone)
+
+O app mobile usa [Capacitor](https://capacitorjs.com/) para empacotar a mesma interface:
+
+- `mobile/` — projeto Capacitor (`capacitor.config.json`, ponte `bridge/mobile-bridge.js`)
+- `tools/sync-mobile-web.js` — copia a interface e injeta a ponte mobile
+
+No celular funcionam: rádios online, podcasts, tocar arquivos escolhidos pelo seletor do sistema, playlists e preferências (salvas no aparelho). Recursos de desktop (atalhos, integração com o Windows, auto-update) são exclusivos do PC.
+
+**Android** (APK gerado automaticamente pelo GitHub Actions em *Android → Run workflow*, ou localmente com Android Studio):
+```bash
+cd mobile
+npm install
+node ../tools/sync-mobile-web.js
+npx cap add android
+npx cap sync android
+```
+O APK de debug sai em `mobile/android/app/build/outputs/apk/debug/app-debug.apk`.
+
+**iPhone/iPad** (precisa de um Mac com Xcode):
+```bash
+cd mobile
+npm install
+node ../tools/sync-mobile-web.js
+npx cap add ios
+npx cap sync ios
+npx cap open ios
+```
+Para publicar na App Store é necessária uma conta Apple Developer (US$ 99/ano).
+
 ## Em breve
 
 - 🤖 **Versão para Android** e 📱 **iPhone**: o Electron não roda em celulares, então será um app separado (ex.: Capacitor/Flutter) com a mesma proposta.
