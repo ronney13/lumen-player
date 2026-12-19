@@ -70,7 +70,7 @@ Abra o Lumen → menu **Atualizações** → **Definir como padrão** (ou Config
 
 Manifesto: `https://github.com/ronney13/lumen-player/releases/latest/download/update.json`
 
-Ao abrir o Lumen (pelo atalho), ele consulta o manifesto: se houver versão nova, aparece um popup de **Nova versão disponível** com o botão **Atualizar agora** (ou clique no aviso de atualização na barra do topo / em **Atualizações** na lateral). O app baixa o instalador, valida o SHA‑256 e instala, reabrindo o player. Basta publicar uma nova Release para todos receberem o aviso.
+Ao abrir o Lumen (pelo atalho), ele consulta o manifesto: com **Instalar atualizações automaticamente** ligado (padrão, em Configurações → Atualizações), o app baixa o instalador, valida o SHA‑256, instala e reabre sozinho. Com a opção desligada, aparece um popup de **Nova versão disponível** com o botão **Atualizar agora** (ou clique no aviso de atualização na barra do topo / em **Atualizações** na lateral). Basta publicar uma nova Release para todos receberem a atualização.
 
 ## Publicar uma nova versão (automático)
 
