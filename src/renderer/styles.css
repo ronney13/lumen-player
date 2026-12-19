@@ -148,6 +148,11 @@ button:focus:not(:focus-visible) {
   -webkit-app-region: no-drag;
 }
 
+/* macOS: botões do sistema (semáforo) ficam à esquerda */
+body.platform-darwin .titlebar {
+  padding: 0 20px 0 84px;
+}
+
 .theme-btn {
   margin-left: 8px;
   width: 34px;

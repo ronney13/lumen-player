@@ -115,8 +115,35 @@ jobs:
             release/*.deb
             release/*.rpm
 
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build macOS (dmg + zip)
+        run: npx electron-builder --mac dmg zip --x64 --arm64 --publish never
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-installers
+          if-no-files-found: error
+          path: |
+            release/*.dmg
+            release/*.zip
+
   publish-release:
-    needs: [build-windows, build-linux]
+    needs: [build-windows, build-linux, build-macos]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -133,6 +160,12 @@ jobs:
         with:
           name: linux-installers
           path: dist/linux
+
+      - name: Download macOS artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-installers
+          path: dist/macos
 
       - name: Read version
         id: ver
@@ -154,3 +187,4 @@ jobs:
           files: |
             dist/windows/*
             dist/linux/*
+            dist/macos/*

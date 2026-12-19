@@ -42,6 +42,16 @@ Baixe sempre na página de [**Releases**](https://github.com/ronney13/lumen-play
 - O instalador EXE pergunta o **idioma** na primeira tela: Português (Brasil), English, Español, Italiano, Français, Русский, 日本語 e 简体中文.
 - Portable: não instala nada; basta rodar o `.exe`.
 
+### macOS (Intel e Apple Silicon)
+
+| Arquivo | Tipo |
+|---|---|
+| `LumenPlayer-x.x.x-mac-x64.dmg` | Instalador (Mac Intel) |
+| `LumenPlayer-x.x.x-mac-arm64.dmg` | Instalador (Apple Silicon / M1+) |
+| `LumenPlayer-x.x.x-mac-*.zip` | Versão compactada |
+
+> O app para macOS não é assinado: na primeira execução, clique com o botão direito no app → **Abrir**. Se necessário: `xattr -dr com.apple.quarantine "/Applications/Lumen Player.app"`.
+
 ### Linux (x64) — Ubuntu, Fedora, Arch e outras
 
 | Arquivo | Para quais distros |
@@ -84,7 +94,7 @@ Ao abrir o Lumen (pelo atalho), ele consulta o manifesto: com **Instalar atualiz
 
 ## Em breve
 
-- 🤖 **Versão para Android**.
+- 🤖 **Versão para Android** e 📱 **iPhone**: o Electron não roda em celulares, então será um app separado (ex.: Capacitor/Flutter) com a mesma proposta.
 
 ## Desenvolvimento
 

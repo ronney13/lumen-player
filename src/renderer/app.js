@@ -1803,6 +1803,7 @@ function bindEvents() {
 // -------------------------------------------------------------------- boot
 async function init() {
   info = await appApi.appInfo();
+  document.body.classList.add(`platform-${info.platform || 'win32'}`);
   els.version.textContent = `v${info.version}`;
   els.updCurrent.textContent = info.version;
   if (els.eqPreset) els.eqPreset.value = state.eqPreset || 'auto';
