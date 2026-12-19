@@ -6,6 +6,9 @@ on:
       - "v*"
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-android:
     runs-on: ubuntu-latest
@@ -50,3 +53,22 @@ jobs:
           name: lumen-android-apk
           if-no-files-found: error
           path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Attach APK to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          cp mobile/android/app/build/outputs/apk/debug/app-debug.apk "LumenPlayer-${VERSION}-android.apk"
+          for i in $(seq 1 30); do
+            if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              gh release upload "$GITHUB_REF_NAME" "LumenPlayer-${VERSION}-android.apk" \
+                --repo "$GITHUB_REPOSITORY" --clobber
+              exit 0
+            fi
+            echo "Release ainda não existe, tentando de novo em 30s…"
+            sleep 30
+          done
+          echo "Release não encontrada a tempo."
+          exit 1

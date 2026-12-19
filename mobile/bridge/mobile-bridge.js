@@ -73,7 +73,7 @@
   };
 
   window.api = {
-    appInfo: async () => ({ name: 'Lumen Player', version: '1.9.0', platform: 'mobile' }),
+    appInfo: async () => ({ name: 'Lumen Player', version: '__LUMEN_VERSION__', platform: 'mobile' }),
 
     pickFiles: () => pickWithInput(),
     pickFolder: () => pickWithInput({ directory: true }),
@@ -89,7 +89,7 @@
     checkUpdates: async () => ({ status: 'no-url' }),
     downloadUpdate: async () => ({ status: 'error', error: 'Atualizações pelo app são só no desktop.' }),
     installUpdate: async () => ({ status: 'idle' }),
-    updateState: async () => ({ status: 'idle', currentVersion: '1.9.0' }),
+    updateState: async () => ({ status: 'idle', currentVersion: '__LUMEN_VERSION__' }),
     updateConfig: async () => ({ url: '', auto: false, autoInstall: false }),
     setUpdateConfig: async () => ({ url: '', auto: false, autoInstall: false }),
     onUpdateEvent: () => () => {},
