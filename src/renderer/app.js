@@ -1302,6 +1302,15 @@ function persist() {
   }).catch(() => {});
 }
 
+// Ao fechar a janela, salva imediatamente qualquer alteração pendente.
+window.addEventListener('beforeunload', () => {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    persist();
+  }
+});
+
 // ------------------------------------------------------- media session
 function updateMediaSession(track) {
   if (!('mediaSession' in navigator)) return;
@@ -1344,7 +1353,11 @@ function setupMediaSession() {
     previoustrack: prev,
     nexttrack: () => next(),
     seekto: (details) => {
-      if (Number.isFinite(details.seekTime)) audio.currentTime = details.seekTime;
+      try {
+        if (Number.isFinite(details.seekTime) && !isRadioTrack(currentTrack())) {
+          audio.currentTime = details.seekTime;
+        }
+      } catch { /* stream ao vivo: ignora */ }
     },
   };
   for (const [action, handler] of Object.entries(handlers)) {
