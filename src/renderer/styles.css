@@ -1561,11 +1561,14 @@ body.platform-darwin .titlebar {
   flex-direction: column;
   align-items: center;
   gap: 4px;
+  min-width: 0;
 }
 
 .eq-band-range {
   width: 20px;
   height: 54px;
+  min-width: 0;
+  margin: 0;
   writing-mode: vertical-lr;
   direction: rtl;
   accent-color: var(--accent);
