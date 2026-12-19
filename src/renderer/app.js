@@ -82,6 +82,7 @@ const els = {
     playlists: $('#view-playlists'),
     online: $('#view-online'),
     podcasts: $('#view-podcasts'),
+    youtube: $('#view-youtube'),
     config: $('#view-config'),
   },
   emptyTitle: $('#empty-title'),
@@ -111,6 +112,12 @@ const els = {
   aboutVersion: $('#about-version'),
   aboutGithub: $('#about-github'),
   aboutReleases: $('#about-releases'),
+  // youtube
+  youtubeUrl: $('#youtube-url'),
+  youtubeFrame: $('#youtube-frame'),
+  youtubePlaceholder: $('#youtube-placeholder'),
+  btnYoutubePlay: $('#btn-youtube-play'),
+  btnYoutubeMusic: $('#btn-youtube-music'),
   // podcasts
   podcastShow: $('#podcast-show'),
   podcastShowName: $('#podcast-show-name'),
@@ -478,7 +485,8 @@ function setLibFilter(filter) {
 }
 
 function setView(view) {
-  state.view = ['library', 'playlists', 'online', 'podcasts', 'config'].includes(view) ? view : 'library';
+  state.view = ['library', 'playlists', 'online', 'podcasts', 'youtube', 'config']
+    .includes(view) ? view : 'library';
   for (const tab of els.viewTabs) {
     const active = tab.dataset.viewTab === state.view;
     tab.classList.toggle('active', active);
@@ -1497,6 +1505,31 @@ function renderPodcastEpisodes() {
 }
 
 
+// ----------------------------------------------------------------- youtube
+// Extrai o ID de vídeo de links do YouTube / YouTube Music.
+function youTubeId(value) {
+  const text = String(value || '').trim();
+  if (/^[a-zA-Z0-9_-]{11}$/.test(text)) return text;
+  const match = text.match(
+    /(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/|music\.youtube\.com\/watch\?(?:[^#]*&)?v=)([a-zA-Z0-9_-]{11})/,
+  );
+  return match ? match[1] : '';
+}
+
+function playYouTube() {
+  if (!els.youtubeUrl || !els.youtubeFrame) return;
+  const id = youTubeId(els.youtubeUrl.value);
+  if (!id) {
+    showToast('Cole um link válido do YouTube ou YouTube Music.');
+    els.youtubeUrl.focus();
+    return;
+  }
+  els.youtubeFrame.src = `https://www.youtube.com/embed/${id}?autoplay=1&rel=0`;
+  els.youtubeFrame.classList.remove('hidden');
+  if (els.youtubePlaceholder) els.youtubePlaceholder.classList.add('hidden');
+  showToast('Tocando no player do YouTube.');
+}
+
 // -------------------------------------------------------------- atualizações
 function showUpdatePopup(update) {
   if (!els.updPopup || !update || !update.info) return;
@@ -1773,6 +1806,13 @@ function bindEvents() {
       if (confirmed) await appApi.installUpdate();
     }
   });
+
+  // youtube
+  els.btnYoutubePlay.addEventListener('click', playYouTube);
+  els.youtubeUrl.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') playYouTube();
+  });
+  els.btnYoutubeMusic.addEventListener('click', () => appApi.openExternal('https://music.youtube.com/'));
 
   // arrastar e soltar
   let dragDepth = 0;
