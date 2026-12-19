@@ -310,12 +310,20 @@ function registerIpc() {
   ipcMain.handle('updates:get-config', () => ({
     url: updater.getUrl(),
     auto: Boolean(store.get('autoUpdate', true)),
+    autoInstall: Boolean(store.get('autoInstallUpdates', true)),
   }));
   ipcMain.handle('updates:set-config', (_event, config) => {
     if (config && typeof config.url === 'string') store.set('updateUrl', config.url.trim());
     if (config && typeof config.auto === 'boolean') store.set('autoUpdate', config.auto);
+    if (config && typeof config.autoInstall === 'boolean') {
+      store.set('autoInstallUpdates', config.autoInstall);
+    }
     store.save();
-    return { url: updater.getUrl(), auto: Boolean(store.get('autoUpdate', true)) };
+    return {
+      url: updater.getUrl(),
+      auto: Boolean(store.get('autoUpdate', true)),
+      autoInstall: Boolean(store.get('autoInstallUpdates', true)),
+    };
   });
 
   // podcasts (feeds RSS buscados pelo processo principal)
@@ -522,10 +530,22 @@ if (!gotLock) {
     });
 
     // Ao abrir o app (inclusive pelo atalho), verifica se há versão nova.
-    // Se houver, o renderer mostra o popup com o botão "Atualizar agora".
+    // Com "instalar automaticamente" ligado, baixa e instala sozinho;
+    // senão, o renderer mostra o popup com o botão "Atualizar agora".
     if (!SMOKE_TEST && store.get('autoUpdate', true) && updater.getUrl()) {
-      setTimeout(() => {
-        updater.check().catch((err) => console.error('Auto-check:', err));
+      setTimeout(async () => {
+        try {
+          const checked = await updater.check();
+          if (store.get('autoInstallUpdates', true)
+            && checked && checked.status === 'available') {
+            const downloaded = await updater.download();
+            if (downloaded && downloaded.status === 'ready') {
+              await updater.install();
+            }
+          }
+        } catch (err) {
+          console.error('Auto-update:', err);
+        }
       }, 3500);
     }
   });

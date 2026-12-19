@@ -104,6 +104,7 @@ const els = {
   setBlur: $('#set-blur'),
   setEqMode: $('#set-eq-mode'),
   setVersion: $('#set-version'),
+  setAutoInstall: $('#set-auto-install'),
   setCheckUpdates: $('#set-check-updates'),
   setDefaultApp: $('#set-default-app'),
   aboutVersion: $('#about-version'),
@@ -488,7 +489,7 @@ function setView(view) {
   if (state.view === 'online') renderOnline();
   if (state.view === 'podcasts') loadPodcast();
   if (state.view === 'library') renderList();
-  if (state.view === 'config') refreshConfigView();
+  if (state.view === 'config') refreshConfigView().catch(() => {});
 }
 
 // ------------------------------------------------------------ configurações
@@ -504,12 +505,16 @@ function applyBlur(enabled, { persist = true } = {}) {
   if (persist) persistSoon();
 }
 
-function refreshConfigView() {
+async function refreshConfigView() {
   if (els.setVersion) els.setVersion.textContent = `Lumen Player ${info.version}`;
   if (els.aboutVersion) els.aboutVersion.textContent = `v${info.version}`;
   if (els.setEqMode) els.setEqMode.value = state.eqPreset === 'manual' ? 'manual' : 'auto';
   if (els.setBlur) els.setBlur.checked = state.blur;
   syncThemeButtons();
+  try {
+    const config = await appApi.updateConfig();
+    if (els.setAutoInstall) els.setAutoInstall.checked = config.autoInstall !== false;
+  } catch { /* ignora */ }
 }
 
 function renderNowPlaying() {
@@ -1702,6 +1707,12 @@ function bindEvents() {
     persistSoon();
   });
   els.setCheckUpdates.addEventListener('click', openUpdates);
+  els.setAutoInstall.addEventListener('change', async () => {
+    await appApi.setUpdateConfig({ autoInstall: els.setAutoInstall.checked });
+    showToast(els.setAutoInstall.checked
+      ? 'Atualizações automáticas ligadas.'
+      : 'Atualizações automáticas desligadas.');
+  });
   els.setDefaultApp.addEventListener('click', () => els.defaultApp.click());
   els.aboutGithub.addEventListener('click', () => appApi.openExternal('https://github.com/ronney13/lumen-player'));
   els.aboutReleases.addEventListener('click', () => appApi.openExternal('https://github.com/ronney13/lumen-player/releases'));
