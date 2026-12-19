@@ -22,7 +22,7 @@ O Lumen foi feito para ser bonito, leve de usar e direto ao ponto: você adicion
 - **Controles**: play/pause, anterior/próxima, barra de progresso, volume/mudo, aleatório e repetição.
 - **Equalizador automático por gênero**: detecta o gênero da música e aplica o preset em tempo real (Pop, Rock, MPB, Samba/Pagode, Sertanejo/Forró, Funk, Eletrônica/Dance, Hip Hop/Rap, Jazz/Lo‑Fi, Clássica, Gospel, Reggae, Metal, Voz/Notícias) + modo manual.
 - **Rádios online do Brasil** na aba Online, por gênero (Pop/Rock, MPB, Samba/Pagode, Sertanejo/Forró, Funk/Pop, Gospel, Pop/Dance, Lo‑Fi, Rap, Reggae, Clássica/Light, Notícias): clique na estação para tocar, pause/retome pelo botão play.
-- **Modo claro e escuro** com visual em vidro/blur.
+- **Modo claro e escuro** com visual em vidro/blur, e **8 temas de cor** (Lumen, Oceano, Floresta, Sunset, Neon, Rosa, Âmbar, Mono) em Configurações → Aparência.
 - **Atalhos**: Espaço, ←/→, Ctrl+←/→, ↑/↓, Ctrl+O, Del. Integração com teclas de mídia.
 - **Atualização automática** (Windows): ao abrir o app ele verifica se há versão nova e mostra um popup de **Nova versão disponível** com o botão **Atualizar agora** (baixa, confere o SHA‑256 e instala na hora escolhida).
 
