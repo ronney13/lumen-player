@@ -64,6 +64,86 @@
   --hero-glow: rgba(124, 77, 255, 0.22);
 }
 
+/* ------------------------------------------------- temas de cor (accent) */
+/* cada tema troca só as cores de destaque; combina com claro/escuro */
+:root[data-accent="oceano"] {
+  --accent: #3b82f6;
+  --accent-2: #22d3ee;
+  --body-glow-1: rgba(59, 130, 246, 0.16);
+  --body-glow-2: rgba(34, 211, 238, 0.09);
+  --hero-a: rgba(59, 130, 246, 0.18);
+  --hero-b: rgba(34, 211, 238, 0.06);
+  --hero-glow: rgba(59, 130, 246, 0.35);
+}
+
+:root[data-accent="floresta"] {
+  --accent: #22c55e;
+  --accent-2: #a3e635;
+  --body-glow-1: rgba(34, 197, 94, 0.15);
+  --body-glow-2: rgba(163, 230, 53, 0.07);
+  --hero-a: rgba(34, 197, 94, 0.17);
+  --hero-b: rgba(163, 230, 53, 0.05);
+  --hero-glow: rgba(34, 197, 94, 0.32);
+}
+
+:root[data-accent="sunset"] {
+  --accent: #f97316;
+  --accent-2: #f43f5e;
+  --body-glow-1: rgba(249, 115, 22, 0.15);
+  --body-glow-2: rgba(244, 63, 94, 0.08);
+  --hero-a: rgba(249, 115, 22, 0.17);
+  --hero-b: rgba(244, 63, 94, 0.06);
+  --hero-glow: rgba(249, 115, 22, 0.32);
+}
+
+:root[data-accent="neon"] {
+  --accent: #d946ef;
+  --accent-2: #22d3ee;
+  --body-glow-1: rgba(217, 70, 239, 0.16);
+  --body-glow-2: rgba(34, 211, 238, 0.09);
+  --hero-a: rgba(217, 70, 239, 0.18);
+  --hero-b: rgba(34, 211, 238, 0.06);
+  --hero-glow: rgba(217, 70, 239, 0.35);
+}
+
+:root[data-accent="rosa"] {
+  --accent: #ec4899;
+  --accent-2: #a78bfa;
+  --body-glow-1: rgba(236, 72, 153, 0.15);
+  --body-glow-2: rgba(167, 139, 250, 0.08);
+  --hero-a: rgba(236, 72, 153, 0.17);
+  --hero-b: rgba(167, 139, 250, 0.06);
+  --hero-glow: rgba(236, 72, 153, 0.32);
+}
+
+:root[data-accent="ambar"] {
+  --accent: #f59e0b;
+  --accent-2: #fb7185;
+  --body-glow-1: rgba(245, 158, 11, 0.15);
+  --body-glow-2: rgba(251, 113, 133, 0.07);
+  --hero-a: rgba(245, 158, 11, 0.17);
+  --hero-b: rgba(251, 113, 133, 0.05);
+  --hero-glow: rgba(245, 158, 11, 0.32);
+}
+
+:root[data-accent="mono"] {
+  --accent: #94a3b8;
+  --accent-2: #e2e8f0;
+  --body-glow-1: rgba(148, 163, 184, 0.12);
+  --body-glow-2: rgba(226, 232, 240, 0.05);
+  --hero-a: rgba(148, 163, 184, 0.14);
+  --hero-b: rgba(226, 232, 240, 0.04);
+  --hero-glow: rgba(148, 163, 184, 0.26);
+}
+
+:root[data-theme="light"][data-accent="oceano"] { --accent: #2563eb; --accent-2: #0e7490; }
+:root[data-theme="light"][data-accent="floresta"] { --accent: #16a34a; --accent-2: #65a30d; }
+:root[data-theme="light"][data-accent="sunset"] { --accent: #ea580c; --accent-2: #e11d48; }
+:root[data-theme="light"][data-accent="neon"] { --accent: #c026d3; --accent-2: #0891b2; }
+:root[data-theme="light"][data-accent="rosa"] { --accent: #db2777; --accent-2: #7c3aed; }
+:root[data-theme="light"][data-accent="ambar"] { --accent: #d97706; --accent-2: #e11d48; }
+:root[data-theme="light"][data-accent="mono"] { --accent: #64748b; --accent-2: #334155; }
+
 * {
   box-sizing: border-box;
 }
@@ -2002,6 +2082,53 @@ body.platform-darwin .titlebar {
   background: linear-gradient(135deg, rgba(139, 92, 246, 0.35), rgba(34, 211, 238, 0.15));
   border-color: rgba(139, 92, 246, 0.4);
 }
+
+.accent-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+  max-width: 340px;
+}
+
+.accent-swatch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-soft);
+  color: var(--faint);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, transform 0.12s;
+}
+
+.accent-swatch:hover {
+  color: var(--text);
+  border-color: rgba(139, 92, 246, 0.35);
+}
+
+.accent-swatch:active { transform: scale(0.96); }
+
+.accent-swatch.active {
+  color: var(--text);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.accent-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  flex: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+
+.accent-label { white-space: nowrap; }
 
 .switch { position: relative; display: inline-block; width: 42px; height: 24px; flex: none; }
 .switch input { opacity: 0; width: 0; height: 0; }

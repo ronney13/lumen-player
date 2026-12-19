@@ -101,6 +101,7 @@ const els = {
   // configurações / sobre
   setThemeDark: $('#set-theme-dark'),
   setThemeLight: $('#set-theme-light'),
+  accentPicker: $('#accent-picker'),
   setBlur: $('#set-blur'),
   setEqMode: $('#set-eq-mode'),
   setVersion: $('#set-version'),
@@ -140,6 +141,7 @@ const state = {
   eqPreset: 'auto',
   eqCustom: [0, 0, 0, 0, 0, 0, 0, 0],
   eqByGenre: {},
+  accent: 'lumen',
   blur: true,
   view: 'library',
   libFilter: 'all',
@@ -493,6 +495,44 @@ function setView(view) {
 }
 
 // ------------------------------------------------------------ configurações
+const ACCENT_THEMES = [
+  { id: 'lumen', label: 'Lumen', colors: ['#8b5cf6', '#22d3ee'] },
+  { id: 'oceano', label: 'Oceano', colors: ['#3b82f6', '#22d3ee'] },
+  { id: 'floresta', label: 'Floresta', colors: ['#22c55e', '#a3e635'] },
+  { id: 'sunset', label: 'Sunset', colors: ['#f97316', '#f43f5e'] },
+  { id: 'neon', label: 'Neon', colors: ['#d946ef', '#22d3ee'] },
+  { id: 'rosa', label: 'Rosa', colors: ['#ec4899', '#a78bfa'] },
+  { id: 'ambar', label: 'Âmbar', colors: ['#f59e0b', '#fb7185'] },
+  { id: 'mono', label: 'Mono', colors: ['#94a3b8', '#e2e8f0'] },
+];
+
+function applyAccent(accent, { persist = true } = {}) {
+  state.accent = ACCENT_THEMES.some((theme) => theme.id === accent) ? accent : 'lumen';
+  document.documentElement.dataset.accent = state.accent;
+  if (els.accentPicker) {
+    for (const button of els.accentPicker.querySelectorAll('.accent-swatch')) {
+      button.classList.toggle('active', button.dataset.accent === state.accent);
+    }
+  }
+  if (persist) persistSoon();
+}
+
+function buildAccentPicker() {
+  if (!els.accentPicker || els.accentPicker.childElementCount) return;
+  for (const theme of ACCENT_THEMES) {
+    const button = el('button', 'accent-swatch');
+    button.type = 'button';
+    button.dataset.accent = theme.id;
+    button.title = theme.label;
+    button.setAttribute('aria-label', theme.label);
+    const dot = el('span', 'accent-dot');
+    dot.style.background = `linear-gradient(135deg, ${theme.colors[0]}, ${theme.colors[1]})`;
+    button.append(dot, el('span', 'accent-label', theme.label));
+    button.addEventListener('click', () => applyAccent(theme.id));
+    els.accentPicker.append(button);
+  }
+}
+
 function syncThemeButtons() {
   if (els.setThemeDark) els.setThemeDark.classList.toggle('active', state.theme === 'dark');
   if (els.setThemeLight) els.setThemeLight.classList.toggle('active', state.theme === 'light');
@@ -511,6 +551,7 @@ async function refreshConfigView() {
   if (els.setEqMode) els.setEqMode.value = state.eqPreset === 'manual' ? 'manual' : 'auto';
   if (els.setBlur) els.setBlur.checked = state.blur;
   syncThemeButtons();
+  applyAccent(state.accent, { persist: false });
   try {
     const config = await appApi.updateConfig();
     if (els.setAutoInstall) els.setAutoInstall.checked = Boolean(config.autoInstall);
@@ -1237,6 +1278,7 @@ function persist() {
     eqPreset: state.eqPreset,
     eqCustom: state.eqCustom,
     eqByGenre: state.eqByGenre,
+    accent: state.accent,
     blur: state.blur,
     favorites: [...state.favorites],
     playlists: state.playlists,
@@ -1824,6 +1866,7 @@ async function init() {
     : [0, 0, 0, 0, 0, 0, 0, 0];
   state.eqByGenre = settings.eqByGenre && typeof settings.eqByGenre === 'object'
     && !Array.isArray(settings.eqByGenre) ? settings.eqByGenre : {};
+  state.accent = typeof settings.accent === 'string' ? settings.accent : 'lumen';
   state.blur = settings.blur !== false;
   state.favorites = new Set(
     Array.isArray(settings.favorites)
@@ -1838,6 +1881,8 @@ async function init() {
 
   applyTheme(state.theme, { persist: false });
   applyBlur(state.blur, { persist: false });
+  buildAccentPicker();
+  applyAccent(state.accent, { persist: false });
   applyVolume(state.volume, { mute: state.muted });
   syncShuffle();
   syncRepeat();
