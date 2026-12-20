@@ -187,6 +187,7 @@ function createWindow() {
     minWidth: 940,
     minHeight: 600,
     show: false,
+    icon: path.join(__dirname, '..', 'assets', 'icon.png'),
     backgroundColor: colors.backgroundColor,
     title: APP_NAME,
     titleBarStyle: 'hidden',

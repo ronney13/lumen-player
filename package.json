@@ -1,7 +1,7 @@
 {
   "name": "lumen-player",
   "productName": "Lumen Player",
-  "version": "1.12.2",
+  "version": "1.12.3",
   "description": "Player de música elegante e simples para Windows e Linux",
   "main": "src/main/main.js",
   "author": {
@@ -64,7 +64,24 @@
       "category": "AudioVideo;Audio;Player;",
       "icon": "build/icon.png",
       "executableName": "lumen-player",
-      "artifactName": "LumenPlayer-${version}-linux-${arch}.${ext}"
+      "artifactName": "LumenPlayer-${version}-linux-${arch}.${ext}",
+      "desktop": {
+        "Comment": "Player de música, rádios e podcasts",
+        "Keywords": "music;audio;player;musica;radio;podcast;youtube;",
+        "StartupWMClass": "lumen-player"
+      },
+      "mimeTypes": [
+        "audio/mpeg",
+        "audio/flac",
+        "audio/x-wav",
+        "audio/wav",
+        "audio/ogg",
+        "audio/opus",
+        "audio/mp4",
+        "audio/aac",
+        "audio/webm",
+        "audio/x-m4a"
+      ]
     },
     "deb": {
       "depends": [
