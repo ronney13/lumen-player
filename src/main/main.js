@@ -336,6 +336,7 @@ function registerIpc() {
     if (!show) throw new Error('Podcast desconhecido.');
     const response = await net.fetch(show.feed, {
       headers: { 'User-Agent': 'LumenPlayer', 'Cache-Control': 'no-cache' },
+      signal: AbortSignal.timeout(30000),
     });
     if (!response.ok) throw new Error(`O feed respondeu HTTP ${response.status}.`);
     return { id: show.id, xml: await response.text() };

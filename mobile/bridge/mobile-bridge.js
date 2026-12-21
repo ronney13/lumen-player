@@ -14,11 +14,23 @@
   const SETTINGS_KEY = 'lumen-settings-v1';
 
   const loadSettings = () => {
+    let settings = {};
     try {
-      return JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') || {};
+      settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') || {};
     } catch {
-      return {};
+      settings = {};
     }
+    // URLs de arquivos locais (blob:) não sobrevivem ao reinício do app.
+    if (Array.isArray(settings.playlist)) {
+      const alive = settings.playlist.filter(
+        (track) => track && !String(track.url || '').startsWith('blob:'),
+      );
+      settings.playlist = alive;
+      if (!(Number.isInteger(settings.index) && settings.index >= 0 && settings.index < alive.length)) {
+        settings.index = alive.length ? 0 : -1;
+      }
+    }
+    return settings;
   };
 
   const saveSettings = (data) => {

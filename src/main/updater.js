@@ -45,6 +45,7 @@ function isNewer(remote, current) {
 async function fetchManifest(url) {
   const response = await net.fetch(url, {
     headers: { 'User-Agent': USER_AGENT, 'Cache-Control': 'no-cache' },
+    signal: AbortSignal.timeout(30000),
   });
   if (!response.ok) throw new Error(`O servidor respondeu HTTP ${response.status}.`);
   try {
@@ -100,6 +101,7 @@ function downloadFile(installer, destDir, job, onProgress) {
     const fail = (error) => {
       if (settled) return;
       settled = true;
+      clearTimeout(stallTimer);
       out.destroy();
       try {
         fs.rmSync(part, { force: true });
@@ -112,6 +114,20 @@ function downloadFile(installer, destDir, job, onProgress) {
     const request = net.request({ url: installer.url, redirect: 'follow' });
     job.request = request;
     request.setHeader('User-Agent', USER_AGENT);
+
+    let stallTimer = null;
+    const armStall = () => {
+      clearTimeout(stallTimer);
+      stallTimer = setTimeout(() => {
+        try {
+          request.abort();
+        } catch {
+          /* ignora */
+        }
+        fail(new Error('O download demorou demais (conexão parada).'));
+      }, 45000);
+    };
+    armStall();
 
     request.on('response', (response) => {
       if (response.statusCode !== 200) {
@@ -126,12 +142,14 @@ function downloadFile(installer, destDir, job, onProgress) {
       const total = installer.size || Number(response.headers['content-length']) || 0;
       response.on('data', (chunk) => {
         if (job.aborted) return;
+        armStall();
         out.write(chunk);
         hash.update(chunk);
         done += chunk.length;
         onProgress(done, total);
       });
       response.on('end', () => {
+        clearTimeout(stallTimer);
         out.end(() => {
           if (settled) return;
           if (job.aborted) {

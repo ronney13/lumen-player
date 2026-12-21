@@ -3,6 +3,6 @@
   "appName": "Lumen Player",
   "webDir": "www",
   "server": {
-    "androidScheme": "https"
+    "androidScheme": "http"
   }
 }
