@@ -814,13 +814,16 @@ function drawEqBars() {
   if (!els.eqBars) return;
   const bars = [...els.eqBars.querySelectorAll('span')];
   if (!bars.length) return;
+  let data = null;
   const draw = () => {
     if (!analyser || !state.playing) {
       bars.forEach((b, i) => { b.style.height = `${10 + (i % 3) * 4}px`; });
       eqAnimFrame = null;
       return;
     }
-    const data = new Uint8Array(analyser.frequencyBinCount);
+    if (!data || data.length !== analyser.frequencyBinCount) {
+      data = new Uint8Array(analyser.frequencyBinCount);
+    }
     analyser.getByteFrequencyData(data);
     const step = Math.max(1, Math.floor(data.length / bars.length));
     bars.forEach((b, i) => {
@@ -1062,6 +1065,7 @@ function playIndex(index, { autoplay = true } = {}) {
   if (!track) return;
   const remote = isRemoteTrack(track);
   if (remote && audioRouted) freshAudioElement();
+  seeking = false;
   state.index = index;
   state.selected = index;
   state.cover = null;
@@ -1224,7 +1228,9 @@ async function addPaths(paths) {
     showToast('Nenhum arquivo de áudio encontrado.');
     return;
   }
-  const known = new Set(state.tracks.map((track) => track.path.toLowerCase()));
+  const known = new Set(
+    state.tracks.map((track) => (track.path || '').toLowerCase()).filter(Boolean),
+  );
   const fresh = files.filter((file) => !known.has(file.toLowerCase()));
   if (!fresh.length) {
     showToast('Essas músicas já estão na fila.');
@@ -1246,15 +1252,19 @@ function removeTrack(index) {
   state.tracks.splice(index, 1);
   if (wasCurrent) {
     audio.pause();
-    audio.removeAttribute('src');
-    audio.load();
     state.index = Math.min(index, state.tracks.length - 1);
     state.cover = null;
-    if (state.index >= 0) {
-      const track = state.tracks[state.index];
+    const track = state.tracks[state.index] || null;
+    if (track) {
+      if (isRemoteTrack(track) && audioRouted) freshAudioElement();
       audio.src = track.url;
+      audio.load();
       loadCover(track);
+    } else {
+      audio.removeAttribute('src');
+      audio.load();
     }
+    syncEqualizer();
   } else if (index < state.index) {
     state.index -= 1;
   }
@@ -1552,6 +1562,7 @@ function playYouTube() {
   yt.current = 0;
   yt.duration = 0;
   yt.updatedAt = Date.now();
+  yt.videoId = id;
   els.youtubeFrame.src = `https://www.youtube.com/embed/${id}?autoplay=1&rel=0&enablejsapi=1&controls=0`;
   els.youtubeFrame.classList.remove('hidden');
   if (els.youtubePlaceholder) els.youtubePlaceholder.classList.add('hidden');
@@ -1576,6 +1587,7 @@ const yt = {
   volume: 100,
   muted: false,
   updatedAt: 0,
+  videoId: '',
   tick: null,
   fallbackTimer: null,
 };
@@ -1600,6 +1612,7 @@ function ytListen() {
 
 function onYouTubeMessage(event) {
   if (!/^https:\/\/(www\.)?youtube(-nocookie)?\.com$/.test(event.origin || '')) return;
+  if (els.youtubeFrame && event.source && event.source !== els.youtubeFrame.contentWindow) return;
   let data;
   try {
     data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
@@ -1659,10 +1672,12 @@ function ytSeekBy(seconds) {
 function ytFallback() {
   if (yt.ready || yt.fallback) return;
   yt.fallback = true;
-  const id = youTubeId(els.youtubeUrl.value);
+  const id = yt.videoId;
   if (!id) return;
   els.youtubeFrame.src = `https://www.youtube.com/embed/${id}?autoplay=1&rel=0`;
   if (els.youtubeControls) els.youtubeControls.classList.add('hidden');
+  clearInterval(yt.tick);
+  yt.tick = null;
   showToast('Usando os controles do próprio YouTube.');
 }
 
@@ -2017,6 +2032,7 @@ function bindEvents() {
     if (typing) return;
     switch (event.code) {
       case 'Space':
+        if (document.activeElement && document.activeElement.tagName === 'BUTTON') break;
         event.preventDefault();
         togglePlay();
         break;

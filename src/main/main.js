@@ -495,6 +495,23 @@ function runSmokeTest() {
 }
 
 // ------------------------------------------------------------------- boot
+// macOS: abrir arquivos de áudio pelo Finder / "Abrir com" (evento open-file).
+app.on('open-file', (event, filePath) => {
+  event.preventDefault();
+  let target = filePath;
+  try {
+    if (!isAudioFile(target)) return;
+    target = path.resolve(target);
+  } catch {
+    return;
+  }
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('app:open-paths', [target]);
+  } else {
+    openPaths.push(target);
+  }
+});
+
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
