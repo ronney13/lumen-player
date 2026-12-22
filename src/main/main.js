@@ -360,6 +360,19 @@ function registerIpc() {
     return result;
   });
 
+  ipcMain.handle('library:save-lyrics', async (_event, payload) => {
+    const filePath = payload && typeof payload.path === 'string' ? payload.path : '';
+    if (!filePath || !fs.existsSync(filePath)) return false;
+    const lrcPath = filePath.replace(/\.[^.]+$/, '.lrc');
+    try {
+      await fsp.writeFile(lrcPath, String((payload && payload.text) || ''), 'utf8');
+      lyricsCache.delete(filePath);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+
   ipcMain.handle('settings:load', () => store.all());
   ipcMain.handle('settings:save', (_event, data) => {
     const allowed = ['playlist', 'index', 'volume', 'muted', 'shuffle', 'repeat', 'speed', 'history', 'positions', 'theme', 'themeMode', 'sortBy', 'sortDir', 'accent', 'eqPreset', 'eqCustom', 'eqByGenre', 'blur', 'fade', 'favorites', 'radioFavorites', 'playlists'];

@@ -99,6 +99,7 @@ const els = {
   playlistTrackList: $('#playlist-track-list'),
   btnPlaylistPlay: $('#btn-playlist-play'),
   btnPlaylistAddQueue: $('#btn-playlist-add-queue'),
+  btnPlaylistRename: $('#btn-playlist-rename'),
   btnPlaylistExport: $('#btn-playlist-export'),
   btnPlaylistImport: $('#btn-playlist-import'),
   btnPlaylistDelete: $('#btn-playlist-delete'),
@@ -146,6 +147,7 @@ const els = {
   lyricsBody: $('#lyrics-body'),
   btnLyrics: $('#btn-lyrics'),
   btnLyricsRefresh: $('#btn-lyrics-refresh'),
+  btnLyricsEdit: $('#btn-lyrics-edit'),
   btnLyricsClose: $('#btn-lyrics-close'),
   // podcasts
   podcastShow: $('#podcast-show'),
@@ -198,6 +200,7 @@ const state = {
   podcastShown: 60,
   lyricsLines: [],
   lyricsSynced: false,
+  lyricsText: '',
   cover: null,
   coverCache: new Map(),
 };
@@ -224,6 +227,8 @@ let lyricsActiveLine = -1;
 let fadeTimer = null;
 let fadingOut = false;
 let fadePending = false;
+let positionsDirty = false;
+let lastRemoval = null;
 const EQ_PRESETS = {
   flat:      { label: 'Flat',                 gains: [0, 0, 0, 0, 0, 0, 0, 0] },
   pop:       { label: 'Pop',                  gains: [-1, 2, 4, 4, 2, 0, -1, -1] },
@@ -432,11 +437,27 @@ function setFill(range, percent) {
   range.style.setProperty('--fill', `${Math.max(0, Math.min(100, percent))}%`);
 }
 
-function showToast(message) {
-  els.toast.textContent = message;
+function hideToast() {
+  clearTimeout(toastTimer);
+  toastTimer = null;
+  els.toast.classList.add('hidden');
+}
+
+function showToast(message, action = null) {
+  els.toast.replaceChildren();
+  els.toast.append(el('span', 'toast-text', message));
+  if (action && action.label) {
+    const button = el('button', 'toast-action', action.label);
+    button.type = 'button';
+    button.addEventListener('click', () => {
+      hideToast();
+      if (typeof action.onClick === 'function') action.onClick();
+    });
+    els.toast.append(button);
+  }
   els.toast.classList.remove('hidden');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => els.toast.classList.add('hidden'), 3200);
+  toastTimer = setTimeout(hideToast, action && action.label ? 6000 : 3200);
 }
 
 function currentTrack() {
@@ -1161,6 +1182,38 @@ function deletePlaylist(playlist) {
   showToast('Playlist excluída.');
 }
 
+function renamePlaylist(playlist) {
+  if (!playlist || !els.playlistDetailName) return;
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'text-input playlist-rename';
+  input.maxLength = 60;
+  input.value = playlist.name;
+  let done = false;
+  const commit = (apply) => {
+    if (done) return;
+    done = true;
+    input.replaceWith(els.playlistDetailName);
+    if (apply) {
+      const name = input.value.trim();
+      if (name && name !== playlist.name) {
+        playlist.name = name;
+        persistSoon();
+        showToast('Playlist renomeada.');
+      }
+    }
+    renderPlaylists();
+  };
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') commit(true);
+    else if (event.key === 'Escape') commit(false);
+  });
+  input.addEventListener('blur', () => commit(true));
+  els.playlistDetailName.replaceWith(input);
+  input.focus();
+  input.select();
+}
+
 function renderPlaylists() {
   if (!els.playlistGrid) return;
   els.playlistGrid.replaceChildren();
@@ -1554,6 +1607,12 @@ function savePosition() {
     keys.sort((a, b) => (state.positions[a].at || 0) - (state.positions[b].at || 0));
     for (const oldKey of keys.slice(0, keys.length - 300)) delete state.positions[oldKey];
   }
+  positionsDirty = true;
+}
+
+function flushPositions() {
+  if (!positionsDirty) return;
+  positionsDirty = false;
   persistSoon();
 }
 
@@ -1656,8 +1715,10 @@ async function addPaths(paths) {
 
 function removeTrack(index) {
   if (index < 0 || index >= state.tracks.length) return;
+  const removed = state.tracks[index];
   const wasCurrent = index === state.index;
   state.tracks.splice(index, 1);
+  lastRemoval = wasCurrent ? null : { track: removed, index };
   if (wasCurrent) {
     audio.pause();
     state.index = Math.min(index, state.tracks.length - 1);
@@ -1679,6 +1740,25 @@ function removeTrack(index) {
   if (state.selected >= state.tracks.length) state.selected = -1;
   renderAll();
   persistSoon();
+  if (lastRemoval) {
+    showToast(`"${removed.title || 'Faixa'}" removida da fila.`, {
+      label: 'Desfazer',
+      onClick: undoRemove,
+    });
+  }
+}
+
+function undoRemove() {
+  if (!lastRemoval) return;
+  const { track, index } = lastRemoval;
+  lastRemoval = null;
+  const at = Math.max(0, Math.min(index, state.tracks.length));
+  state.tracks.splice(at, 0, track);
+  if (at <= state.index) state.index += 1;
+  state.selected = at;
+  renderAll();
+  persistSoon();
+  showToast('Remoção desfeita.');
 }
 
 function clearAll() {
@@ -1730,9 +1810,10 @@ function persist() {
 
 // Ao fechar a janela, salva imediatamente qualquer alteração pendente.
 window.addEventListener('beforeunload', () => {
-  if (saveTimer) {
+  if (saveTimer || positionsDirty) {
     clearTimeout(saveTimer);
     saveTimer = null;
+    positionsDirty = false;
     persist();
   }
 });
@@ -1825,10 +1906,12 @@ function setLyricsMessage(message) {
   els.lyricsBody.replaceChildren(el('div', 'lyrics-message', message));
   state.lyricsLines = [];
   state.lyricsSynced = false;
+  state.lyricsText = '';
   lyricsActiveLine = -1;
 }
 
 function renderLyrics(result) {
+  state.lyricsText = result.text;
   const parsed = parseLyricsText(result.text);
   if (!parsed.lines.length) {
     setLyricsMessage('Letra não encontrada.');
@@ -1920,6 +2003,40 @@ function toggleLyrics() {
   const willOpen = els.lyricsPanel.classList.contains('hidden');
   els.lyricsPanel.classList.toggle('hidden', !willOpen);
   if (willOpen) loadLyrics();
+}
+
+function editLyrics() {
+  const track = currentTrack();
+  if (!track || isRemoteTrack(track)) {
+    showToast('Edição de letra disponível para músicas locais.');
+    return;
+  }
+  els.lyricsBody.replaceChildren();
+  const area = document.createElement('textarea');
+  area.className = 'lyrics-editor';
+  area.value = state.lyricsText || '';
+  area.placeholder = 'Cole a letra aqui (aceita .lrc com [00:00.00]).';
+  const actions = el('div', 'lyrics-edit-actions');
+  const save = el('button', 'btn primary', 'Salvar');
+  save.type = 'button';
+  save.addEventListener('click', async () => {
+    const ok = await appApi.saveLyrics({ path: track.path, text: area.value });
+    if (!ok) {
+      showToast('Não foi possível salvar a letra.');
+      return;
+    }
+    showToast('Letra salva (.lrc).');
+    renderLyrics({ text: area.value });
+  });
+  const cancel = el('button', 'btn', 'Cancelar');
+  cancel.type = 'button';
+  cancel.addEventListener('click', () => {
+    if (state.lyricsText) renderLyrics({ text: state.lyricsText });
+    else setLyricsMessage('Sem letra.');
+  });
+  actions.append(save, cancel);
+  els.lyricsBody.append(area, actions);
+  area.focus();
 }
 
 // ----------------------------------------------------------------- podcast
@@ -2354,6 +2471,7 @@ function bindAudioEvents() {
     state.playing = false;
     stopFade();
     audio.volume = state.volume;
+    flushPositions();
     renderNowPlaying();
     renderActiveView();
     drawEqBars();
@@ -2410,6 +2528,7 @@ function bindEvents() {
   els.btnLyrics.addEventListener('click', toggleLyrics);
   els.btnLyricsClose.addEventListener('click', () => els.lyricsPanel.classList.add('hidden'));
   els.btnLyricsRefresh.addEventListener('click', () => loadLyrics({ force: true }));
+  els.btnLyricsEdit.addEventListener('click', editLyrics);
   els.addFiles.addEventListener('click', addFiles);
   els.addFolder.addEventListener('click', addFolder);
   els.clear.addEventListener('click', clearAll);
@@ -2455,6 +2574,7 @@ function bindEvents() {
   els.btnPlaylistDelete.addEventListener('click', () => deletePlaylist(activePlaylist()));
   els.btnPlaylistExport.addEventListener('click', () => exportPlaylist(activePlaylist()));
   els.btnPlaylistImport.addEventListener('click', importPlaylist);
+  els.btnPlaylistRename.addEventListener('click', () => renamePlaylist(activePlaylist()));
 
   // podcasts
   els.btnPodcastMore.addEventListener('click', () => {
