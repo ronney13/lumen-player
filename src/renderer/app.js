@@ -107,6 +107,7 @@ const els = {
   // configurações / sobre
   setThemeDark: $('#set-theme-dark'),
   setThemeLight: $('#set-theme-light'),
+  setThemeSystem: $('#set-theme-system'),
   accentPicker: $('#accent-picker'),
   setBlur: $('#set-blur'),
   setEqMode: $('#set-eq-mode'),
@@ -132,6 +133,10 @@ const els = {
   ytVolume: $('#yt-volume'),
   btnYoutubePlay: $('#btn-youtube-play'),
   btnYoutubeMusic: $('#btn-youtube-music'),
+  btnBackup: $('#btn-backup'),
+  btnRestore: $('#btn-restore'),
+  onlineFilterAll: $('#online-filter-all'),
+  onlineFilterFav: $('#online-filter-fav'),
   // letras
   lyricsPanel: $('#lyrics-panel'),
   lyricsTrack: $('#lyrics-track'),
@@ -168,6 +173,7 @@ const state = {
   volume: 0.8,
   muted: false,
   theme: 'dark',
+  themeMode: 'dark',
   eqPreset: 'auto',
   eqCustom: [0, 0, 0, 0, 0, 0, 0, 0],
   eqByGenre: {},
@@ -176,6 +182,8 @@ const state = {
   view: 'library',
   libFilter: 'all',
   favorites: new Set(),
+  radioFavorites: new Set(),
+  onlineFilter: 'all',
   playlists: [],
   activePlaylist: null,
   positions: {},
@@ -327,7 +335,7 @@ function applyTheme(theme, { persist = true } = {}) {
 }
 
 function toggleTheme() {
-  applyTheme(state.theme === 'light' ? 'dark' : 'light');
+  applyThemeMode(state.theme === 'light' ? 'dark' : 'light');
 }
 
 // ------------------------------------------------------------------ utils
@@ -595,8 +603,23 @@ function buildAccentPicker() {
 }
 
 function syncThemeButtons() {
-  if (els.setThemeDark) els.setThemeDark.classList.toggle('active', state.theme === 'dark');
-  if (els.setThemeLight) els.setThemeLight.classList.toggle('active', state.theme === 'light');
+  if (els.setThemeDark) els.setThemeDark.classList.toggle('active', state.themeMode === 'dark');
+  if (els.setThemeLight) els.setThemeLight.classList.toggle('active', state.themeMode === 'light');
+  if (els.setThemeSystem) els.setThemeSystem.classList.toggle('active', state.themeMode === 'system');
+}
+
+async function applyThemeMode(mode, { persist = true } = {}) {
+  state.themeMode = ['dark', 'light', 'system'].includes(mode) ? mode : 'dark';
+  let effective = state.themeMode;
+  if (effective === 'system') {
+    try {
+      effective = await appApi.getSystemTheme();
+    } catch {
+      effective = state.theme;
+    }
+  }
+  applyTheme(effective, { persist: false });
+  if (persist) persistSoon();
 }
 
 function applyBlur(enabled, { persist = true } = {}) {
@@ -895,6 +918,12 @@ function isRemoteTrack(track) {
   return Boolean(track && /^https?:/i.test(String(track.url || '')));
 }
 
+function syncOnlineFilter() {
+  if (els.onlineFilterAll) els.onlineFilterAll.classList.toggle('active', state.onlineFilter === 'all');
+  if (els.onlineFilterFav) els.onlineFilterFav.classList.toggle('active', state.onlineFilter === 'fav');
+  renderOnline();
+}
+
 function renderOnline() {
   if (!els.onlineGrid) return;
   if (els.onlineHint) {
@@ -903,17 +932,26 @@ function renderOnline() {
   els.onlineGrid.replaceChildren();
   const frag = document.createDocumentFragment();
   const cur = currentTrack();
+  const stations = RADIO_STATIONS.filter(
+    (station) => state.onlineFilter !== 'fav' || state.radioFavorites.has(station.id),
+  );
+  if (!stations.length) {
+    frag.append(el('div', 'online-empty',
+      'Nenhuma rádio favorita ainda. Toque no coração de uma estação para salvar aqui.'));
+    els.onlineGrid.append(frag);
+    return;
+  }
   const groups = new Map();
-  for (const station of RADIO_STATIONS) {
+  for (const station of stations) {
     const group = station.group || 'Outras';
     if (!groups.has(group)) groups.set(group, []);
     groups.get(group).push(station);
   }
-  for (const [group, stations] of groups) {
+  for (const [group, list] of groups) {
     const section = el('section', 'online-section');
     section.append(el('h3', 'online-section-title', group));
     const grid = el('div', 'online-grid-inner');
-    for (const station of stations) {
+    for (const station of list) {
       const card = el('button', 'online-card');
       card.type = 'button';
       const isCurrent = Boolean(cur && cur.radioId === station.id);
@@ -922,7 +960,20 @@ function renderOnline() {
       card.classList.toggle('playing', playing);
 
       const head = el('div', 'online-head');
-      head.append(el('span', 'radio-dot'), el('span', 'radio-live', 'AO VIVO'));
+      const isFav = state.radioFavorites.has(station.id);
+      const fav = el('button', 'online-fav');
+      fav.type = 'button';
+      fav.classList.toggle('on', isFav);
+      fav.title = isFav ? 'Remover dos favoritos' : 'Favoritar estação';
+      fav.append(icon(isFav ? 'i-heart-fill' : 'i-heart'));
+      fav.addEventListener('click', (event) => {
+        event.stopPropagation();
+        if (isFav) state.radioFavorites.delete(station.id);
+        else state.radioFavorites.add(station.id);
+        renderOnline();
+        persistSoon();
+      });
+      head.append(el('span', 'radio-dot'), el('span', 'radio-live', 'AO VIVO'), fav);
 
       const name = el('div', 'online-name', station.name);
       const genre = el('div', 'online-genre', station.genre);
@@ -1580,10 +1631,12 @@ function persist() {
     eqByGenre: state.eqByGenre,
     accent: state.accent,
     blur: state.blur,
+    themeMode: state.themeMode,
     speed: state.speed,
     history: state.history,
     positions: state.positions,
     favorites: [...state.favorites],
+    radioFavorites: [...state.radioFavorites],
     playlists: state.playlists,
   }).catch(() => {});
 }
@@ -2334,8 +2387,30 @@ function bindEvents() {
   });
 
   // configurações / sobre
-  els.setThemeDark.addEventListener('click', () => applyTheme('dark'));
-  els.setThemeLight.addEventListener('click', () => applyTheme('light'));
+  els.setThemeDark.addEventListener('click', () => applyThemeMode('dark'));
+  els.setThemeLight.addEventListener('click', () => applyThemeMode('light'));
+  els.setThemeSystem.addEventListener('click', () => applyThemeMode('system'));
+  els.btnBackup.addEventListener('click', async () => {
+    const saved = await appApi.exportSettings();
+    if (saved) showToast('Backup salvo.');
+  });
+  els.btnRestore.addEventListener('click', async () => {
+    const result = await appApi.importSettings();
+    if (!result) return;
+    if (!result.ok) {
+      showToast(result.error || 'Falha ao restaurar o backup.');
+      return;
+    }
+    if (window.confirm('Backup restaurado. Recarregar o app agora?')) window.location.reload();
+  });
+  els.onlineFilterAll.addEventListener('click', () => {
+    state.onlineFilter = 'all';
+    syncOnlineFilter();
+  });
+  els.onlineFilterFav.addEventListener('click', () => {
+    state.onlineFilter = 'fav';
+    syncOnlineFilter();
+  });
   els.setBlur.addEventListener('change', () => applyBlur(els.setBlur.checked));
   els.setEqMode.addEventListener('change', () => {
     state.eqPreset = els.setEqMode.value === 'manual' ? 'manual' : 'auto';
@@ -2498,6 +2573,9 @@ async function init() {
   state.shuffle = Boolean(settings.shuffle);
   state.repeat = ['off', 'all', 'one'].includes(settings.repeat) ? settings.repeat : 'off';
   state.theme = settings.theme === 'light' ? 'light' : 'dark';
+  state.themeMode = ['dark', 'light', 'system'].includes(settings.themeMode)
+    ? settings.themeMode
+    : state.theme;
   state.eqPreset = typeof settings.eqPreset === 'string' ? settings.eqPreset : 'auto';
   state.eqCustom = Array.isArray(settings.eqCustom) && settings.eqCustom.length === 8
     ? settings.eqCustom.map((value) => Number(value) || 0)
@@ -2522,6 +2600,10 @@ async function init() {
     Array.isArray(settings.favorites)
       ? settings.favorites.filter((key) => typeof key === 'string') : [],
   );
+  state.radioFavorites = new Set(
+    Array.isArray(settings.radioFavorites)
+      ? settings.radioFavorites.filter((id) => typeof id === 'string') : [],
+  );
   state.playlists = Array.isArray(settings.playlists)
     ? settings.playlists.filter((playlist) => playlist
       && typeof playlist.id === 'string'
@@ -2529,7 +2611,7 @@ async function init() {
       && Array.isArray(playlist.tracks))
     : [];
 
-  applyTheme(state.theme, { persist: false });
+  await applyThemeMode(state.themeMode, { persist: false });
   applyBlur(state.blur, { persist: false });
   buildAccentPicker();
   applyAccent(state.accent, { persist: false });
@@ -2561,6 +2643,9 @@ async function init() {
   syncEqualizer();
 
   appApi.onUpdateEvent(applyUpdateState);
+  appApi.onSystemThemeChanged((theme) => {
+    if (state.themeMode === 'system') applyTheme(theme, { persist: false });
+  });
   appApi.onOpenPaths((paths) => addPaths(paths));
   applyUpdateState(await appApi.updateState());
   window.__lumenReady = true;

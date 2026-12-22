@@ -1854,8 +1854,47 @@ body.platform-darwin .titlebar {
 .online-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
+  gap: 8px;
   margin-bottom: 4px;
+}
+
+.online-fav {
+  width: 24px;
+  height: 24px;
+  margin-left: auto;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--faint);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s, transform 0.12s;
+}
+
+.online-fav:hover {
+  color: var(--accent-2);
+  background: rgba(34, 211, 238, 0.1);
+}
+
+.online-fav.on { color: var(--danger); }
+
+.online-fav:active { transform: scale(0.88); }
+
+.online-fav .icon { width: 13px; height: 13px; }
+
+.online-filter { margin-left: auto; }
+
+.online-empty {
+  padding: 20px;
+  font-size: 12px;
+  color: var(--faint);
+}
+
+.setting-actions {
+  display: flex;
+  gap: 8px;
 }
 
 .online-name {

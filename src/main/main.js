@@ -1,6 +1,6 @@
 ﻿'use strict';
 
-const { app, BrowserWindow, dialog, ipcMain, net, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, shell } = require('electron');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
@@ -362,7 +362,7 @@ function registerIpc() {
 
   ipcMain.handle('settings:load', () => store.all());
   ipcMain.handle('settings:save', (_event, data) => {
-    const allowed = ['playlist', 'index', 'volume', 'muted', 'shuffle', 'repeat', 'speed', 'history', 'positions', 'theme', 'accent', 'eqPreset', 'eqCustom', 'eqByGenre', 'blur', 'favorites', 'playlists'];
+    const allowed = ['playlist', 'index', 'volume', 'muted', 'shuffle', 'repeat', 'speed', 'history', 'positions', 'theme', 'themeMode', 'accent', 'eqPreset', 'eqCustom', 'eqByGenre', 'blur', 'favorites', 'radioFavorites', 'playlists'];
     const patch = {};
     for (const key of allowed) {
       if (data && Object.prototype.hasOwnProperty.call(data, key)) patch[key] = data[key];
@@ -379,6 +379,40 @@ function registerIpc() {
     store.save();
     applyThemeToWindow(next);
     return next;
+  });
+
+  ipcMain.handle('theme:system', () => (nativeTheme.shouldUseDarkColors ? 'dark' : 'light'));
+
+  // backup/restauração das configurações
+  ipcMain.handle('settings:export', async () => {
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: 'Salvar backup das configurações',
+      defaultPath: 'lumen-backup.json',
+      filters: [{ name: 'Backup JSON', extensions: ['json'] }],
+    });
+    if (result.canceled || !result.filePath) return null;
+    await fsp.writeFile(result.filePath, JSON.stringify(store.all(), null, 2), 'utf8');
+    return result.filePath;
+  });
+
+  ipcMain.handle('settings:import', async () => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Restaurar backup das configurações',
+      properties: ['openFile'],
+      filters: [{ name: 'Backup JSON', extensions: ['json'] }],
+    });
+    if (result.canceled || !result.filePaths.length) return null;
+    try {
+      const parsed = JSON.parse(await fsp.readFile(result.filePaths[0], 'utf8'));
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return { ok: false, error: 'Arquivo de backup inválido.' };
+      }
+      store.setMany(parsed);
+      store.save();
+      return { ok: true, keys: Object.keys(parsed).length };
+    } catch (error) {
+      return { ok: false, error: String(error.message || error) };
+    }
   });
 
   ipcMain.handle('shell:open-external', (_event, url) => {
@@ -646,6 +680,15 @@ if (!gotLock) {
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+
+    nativeTheme.on('updated', () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send(
+          'theme:system-changed',
+          nativeTheme.shouldUseDarkColors ? 'dark' : 'light',
+        );
+      }
     });
 
     // Ao abrir o app (inclusive pelo atalho), verifica se hÃ¡ versÃ£o nova.

@@ -291,6 +291,10 @@
         <header class="library-head">
           <h2>Rádios online do Brasil</h2>
           <span id="online-hint" class="online-hint">Clique em uma estação para tocar</span>
+          <div class="seg online-filter">
+            <button id="online-filter-all" class="seg-btn active" type="button">Todas</button>
+            <button id="online-filter-fav" class="seg-btn" type="button">Favoritas</button>
+          </div>
         </header>
         <div id="online-grid" class="online-grid"></div>
       </section>
@@ -384,6 +388,7 @@
               <div class="seg">
                 <button id="set-theme-dark" class="seg-btn active" type="button">Escuro</button>
                 <button id="set-theme-light" class="seg-btn" type="button">Claro</button>
+                <button id="set-theme-system" class="seg-btn" type="button">Sistema</button>
               </div>
             </div>
             <div class="setting-row">
@@ -448,6 +453,20 @@
                 <div class="setting-desc">Abrir as Configurações do Windows para escolher o Lumen.</div>
               </div>
               <button id="set-default-app" class="btn" type="button">Definir como padrão</button>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <h3>Dados</h3>
+            <div class="setting-row">
+              <div class="setting-text">
+                <div class="setting-name">Backup das configurações</div>
+                <div class="setting-desc">Salva ou restaura fila, playlists, curtidas, letras, temas e ajustes.</div>
+              </div>
+              <div class="setting-actions">
+                <button id="btn-backup" class="btn" type="button">Fazer backup</button>
+                <button id="btn-restore" class="btn" type="button">Restaurar</button>
+              </div>
             </div>
           </div>
 

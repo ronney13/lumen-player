@@ -22,6 +22,14 @@ contextBridge.exposeInMainWorld('api', {
   loadSettings: () => ipcRenderer.invoke('settings:load'),
   saveSettings: (data) => ipcRenderer.invoke('settings:save', data),
   setTheme: (theme) => ipcRenderer.invoke('ui:set-theme', theme),
+  getSystemTheme: () => ipcRenderer.invoke('theme:system'),
+  onSystemThemeChanged: (callback) => {
+    const listener = (_event, theme) => callback(theme);
+    ipcRenderer.on('theme:system-changed', listener);
+    return () => ipcRenderer.removeListener('theme:system-changed', listener);
+  },
+  exportSettings: () => ipcRenderer.invoke('settings:export'),
+  importSettings: () => ipcRenderer.invoke('settings:import'),
 
   // atualizações
   checkUpdates: () => ipcRenderer.invoke('updates:check'),
