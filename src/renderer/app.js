@@ -132,6 +132,13 @@ const els = {
   ytVolume: $('#yt-volume'),
   btnYoutubePlay: $('#btn-youtube-play'),
   btnYoutubeMusic: $('#btn-youtube-music'),
+  // letras
+  lyricsPanel: $('#lyrics-panel'),
+  lyricsTrack: $('#lyrics-track'),
+  lyricsBody: $('#lyrics-body'),
+  btnLyrics: $('#btn-lyrics'),
+  btnLyricsRefresh: $('#btn-lyrics-refresh'),
+  btnLyricsClose: $('#btn-lyrics-close'),
   // podcasts
   podcastShow: $('#podcast-show'),
   podcastShowName: $('#podcast-show-name'),
@@ -174,6 +181,8 @@ const state = {
   positions: {},
   podcast: null,
   podcastShown: 60,
+  lyricsLines: [],
+  lyricsSynced: false,
   cover: null,
   coverCache: new Map(),
 };
@@ -196,6 +205,7 @@ let sleepTimer = null;
 let sleepLabelTimer = null;
 let pendingResume = 0;
 let lastPositionSave = 0;
+let lyricsActiveLine = -1;
 const EQ_PRESETS = {
   flat:      { label: 'Flat',                 gains: [0, 0, 0, 0, 0, 0, 0, 0] },
   pop:       { label: 'Pop',                  gains: [-1, 2, 4, 4, 2, 0, -1, -1] },
@@ -1163,6 +1173,7 @@ function playIndex(index, { autoplay = true } = {}) {
   }
   renderAll();
   loadCover(track);
+  if (els.lyricsPanel && !els.lyricsPanel.classList.contains('hidden')) loadLyrics();
   persistSoon();
 }
 
@@ -1260,6 +1271,7 @@ function updateProgress() {
     updatePositionState(duration, position);
     maybeSavePosition();
   }
+  updateLyricsHighlight(position);
 }
 
 function applyVolume(value, { mute = null } = {}) {
@@ -1641,6 +1653,133 @@ function setupMediaSession() {
       /* ação não suportada */
     }
   }
+}
+
+// ------------------------------------------------------------------ letras
+function parseLyricsText(text) {
+  const raw = String(text || '').replace(/\r/g, '');
+  const lines = [];
+  let synced = false;
+  for (const line of raw.split('\n')) {
+    const stamps = [...line.matchAll(/\[(\d+):(\d+)(?:[.:](\d+))?\]/g)];
+    const content = line.replace(/\[[^\]]*\]/g, '').trim();
+    if (!content) continue;
+    if (stamps.length) {
+      synced = true;
+      for (const stamp of stamps) {
+        const minutes = Number(stamp[1]) || 0;
+        const seconds = Number(stamp[2]) || 0;
+        const fraction = stamp[3] ? Number(`0.${stamp[3]}`) : 0;
+        lines.push({ time: minutes * 60 + seconds + fraction, text: content });
+      }
+    } else {
+      lines.push({ time: null, text: content });
+    }
+  }
+  if (synced) lines.sort((a, b) => (a.time ?? 0) - (b.time ?? 0));
+  return { lines, synced };
+}
+
+function setLyricsMessage(message) {
+  if (!els.lyricsBody) return;
+  els.lyricsBody.replaceChildren(el('div', 'lyrics-message', message));
+  state.lyricsLines = [];
+  state.lyricsSynced = false;
+  lyricsActiveLine = -1;
+}
+
+function renderLyrics(result) {
+  const parsed = parseLyricsText(result.text);
+  if (!parsed.lines.length) {
+    setLyricsMessage('Letra não encontrada.');
+    return;
+  }
+  state.lyricsLines = parsed.lines;
+  state.lyricsSynced = parsed.synced;
+  lyricsActiveLine = -1;
+  els.lyricsBody.replaceChildren();
+  parsed.lines.forEach((line, position) => {
+    const node = el('div', 'lyrics-line', line.text);
+    node.dataset.position = String(position);
+    if (line.time !== null) {
+      node.classList.add('clickable');
+      node.addEventListener('click', () => {
+        const track = currentTrack();
+        if (!track || isRadioTrack(track)) return;
+        try {
+          audio.currentTime = line.time;
+        } catch { /* ignora */ }
+      });
+    }
+    els.lyricsBody.append(node);
+  });
+  els.lyricsBody.scrollTop = 0;
+  updateLyricsHighlight(audio.currentTime || 0);
+}
+
+function updateLyricsHighlight(position) {
+  if (!state.lyricsSynced || !els.lyricsPanel
+    || els.lyricsPanel.classList.contains('hidden')) return;
+  const lines = state.lyricsLines;
+  let active = -1;
+  for (let i = 0; i < lines.length; i += 1) {
+    if (lines[i].time === null) continue;
+    if (lines[i].time <= position + 0.25) active = i;
+    else break;
+  }
+  if (active === lyricsActiveLine) return;
+  const previous = els.lyricsBody.querySelector('.lyrics-line.active');
+  if (previous) previous.classList.remove('active');
+  lyricsActiveLine = active;
+  const node = active >= 0
+    ? els.lyricsBody.querySelector(`.lyrics-line[data-position="${active}"]`)
+    : null;
+  if (node) {
+    node.classList.add('active');
+    node.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+}
+
+async function loadLyrics({ force = false } = {}) {
+  const track = currentTrack();
+  if (!track) {
+    setLyricsMessage('Nada tocando.');
+    if (els.lyricsTrack) els.lyricsTrack.textContent = '';
+    return;
+  }
+  if (els.lyricsTrack) {
+    els.lyricsTrack.textContent = [track.title, track.artist].filter(Boolean).join(' · ');
+  }
+  if (isRemoteTrack(track)) {
+    setLyricsMessage('Letras estão disponíveis para músicas da sua biblioteca.');
+    return;
+  }
+  setLyricsMessage('Buscando letra…');
+  try {
+    const result = await appApi.getLyrics({
+      path: track.path,
+      title: track.title,
+      artist: track.artist,
+      album: track.album,
+      duration: track.duration,
+      force,
+    });
+    if (currentTrack() !== track) return;
+    if (!result || !result.text) {
+      setLyricsMessage('Letra não encontrada.');
+      return;
+    }
+    renderLyrics(result);
+  } catch {
+    setLyricsMessage('Não foi possível buscar a letra.');
+  }
+}
+
+function toggleLyrics() {
+  if (!els.lyricsPanel) return;
+  const willOpen = els.lyricsPanel.classList.contains('hidden');
+  els.lyricsPanel.classList.toggle('hidden', !willOpen);
+  if (willOpen) loadLyrics();
 }
 
 // ----------------------------------------------------------------- podcast
@@ -2117,6 +2256,9 @@ function bindEvents() {
   els.repeat.addEventListener('click', cycleRepeat);
   els.speed.addEventListener('click', cycleSpeed);
   els.sleep.addEventListener('click', cycleSleep);
+  els.btnLyrics.addEventListener('click', toggleLyrics);
+  els.btnLyricsClose.addEventListener('click', () => els.lyricsPanel.classList.add('hidden'));
+  els.btnLyricsRefresh.addEventListener('click', () => loadLyrics({ force: true }));
   els.addFiles.addEventListener('click', addFiles);
   els.addFolder.addEventListener('click', addFolder);
   els.clear.addEventListener('click', clearAll);

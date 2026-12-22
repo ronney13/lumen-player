@@ -35,6 +35,7 @@ const openPaths = [];
 let store = null;
 const coverCache = new Map();
 const COVER_CACHE_MAX = 80;
+const lyricsCache = new Map();
 
 // ------------------------------------------------------------- utilidades
 function isAudioFile(filePath) {
@@ -283,6 +284,81 @@ function registerIpc() {
   ipcMain.handle('library:scan', (_event, folder) => scanFolder(folder));
   ipcMain.handle('library:metadata', (_event, paths) => readMetadata(paths || []));
   ipcMain.handle('library:cover', (_event, filePath) => readCover(filePath));
+
+  ipcMain.handle('library:lyrics', async (_event, payload) => {
+    const filePath = payload && typeof payload.path === 'string' ? payload.path : '';
+    if (!filePath || !fs.existsSync(filePath)) return { text: '', source: 'none' };
+    if (!payload.force && lyricsCache.has(filePath)) return lyricsCache.get(filePath);
+
+    let result = { text: '', source: 'none' };
+
+    // 1) letra sincronizada ao lado do arquivo (.lrc)
+    try {
+      const lrcPath = filePath.replace(/\.[^.]+$/, '.lrc');
+      if (fs.existsSync(lrcPath)) {
+        result = { text: await fsp.readFile(lrcPath, 'utf8'), source: 'lrc' };
+      }
+    } catch {
+      /* ignora */
+    }
+
+    // 2) letra embutida nos metadados
+    if (!result.text) {
+      try {
+        const { parseFile } = await loadMetadata();
+        const meta = await parseFile(filePath, { duration: false, skipCovers: true });
+        const lyrics = meta.common && meta.common.lyrics;
+        const first = Array.isArray(lyrics) ? lyrics[0] : lyrics;
+        const text = first && typeof first === 'object' ? first.text : first;
+        if (text && String(text).trim()) result = { text: String(text), source: 'embedded' };
+      } catch {
+        /* sem metadados */
+      }
+    }
+
+    // 3) busca online (LRCLIB - base pública e aberta de letras)
+    if (!result.text && payload.title) {
+      try {
+        const params = new URLSearchParams({
+          track_name: String(payload.title),
+          artist_name: String(payload.artist || ''),
+        });
+        if (payload.album) params.set('album_name', String(payload.album));
+        if (payload.duration) params.set('duration', String(Math.round(payload.duration)));
+        const headers = {
+          'User-Agent': 'LumenPlayer (github.com/ronney13/lumen-player)',
+        };
+        const response = await net.fetch(`https://lrclib.net/api/get?${params}`, {
+          headers,
+          signal: AbortSignal.timeout(15000),
+        });
+        let data = null;
+        if (response.ok) data = await response.json();
+        if (!data || (!data.syncedLyrics && !data.plainLyrics)) {
+          const search = new URLSearchParams({ track_name: String(payload.title) });
+          if (payload.artist) search.set('artist_name', String(payload.artist));
+          const found = await net.fetch(`https://lrclib.net/api/search?${search}`, {
+            headers,
+            signal: AbortSignal.timeout(15000),
+          });
+          if (found.ok) {
+            const list = await found.json();
+            data = Array.isArray(list)
+              ? list.find((item) => item.syncedLyrics) || list[0] || null
+              : null;
+          }
+        }
+        const text = data ? (data.syncedLyrics || data.plainLyrics || '') : '';
+        if (text.trim()) result = { text, source: 'lrclib' };
+      } catch {
+        /* sem internet: segue sem letra */
+      }
+    }
+
+    lyricsCache.set(filePath, result);
+    if (lyricsCache.size > 80) lyricsCache.delete(lyricsCache.keys().next().value);
+    return result;
+  });
 
   ipcMain.handle('settings:load', () => store.all());
   ipcMain.handle('settings:save', (_event, data) => {

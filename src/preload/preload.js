@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('api', {
   scanFolder: (folder) => ipcRenderer.invoke('library:scan', folder),
   readMetadata: (paths) => ipcRenderer.invoke('library:metadata', paths),
   getCover: (filePath) => ipcRenderer.invoke('library:cover', filePath),
+  getLyrics: (payload) => ipcRenderer.invoke('library:lyrics', payload),
   pathForFile: (file) => webUtils.getPathForFile(file),
 
   // preferências
