@@ -362,7 +362,7 @@ function registerIpc() {
 
   ipcMain.handle('settings:load', () => store.all());
   ipcMain.handle('settings:save', (_event, data) => {
-    const allowed = ['playlist', 'index', 'volume', 'muted', 'shuffle', 'repeat', 'speed', 'history', 'positions', 'theme', 'themeMode', 'accent', 'eqPreset', 'eqCustom', 'eqByGenre', 'blur', 'fade', 'favorites', 'radioFavorites', 'playlists'];
+    const allowed = ['playlist', 'index', 'volume', 'muted', 'shuffle', 'repeat', 'speed', 'history', 'positions', 'theme', 'themeMode', 'sortBy', 'sortDir', 'accent', 'eqPreset', 'eqCustom', 'eqByGenre', 'blur', 'fade', 'favorites', 'radioFavorites', 'playlists'];
     const patch = {};
     for (const key of allowed) {
       if (data && Object.prototype.hasOwnProperty.call(data, key)) patch[key] = data[key];

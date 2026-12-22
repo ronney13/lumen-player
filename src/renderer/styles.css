@@ -2539,6 +2539,25 @@ body.mini .now-title { font-size: 12px; }
 
 body.mini .now-artist { font-size: 10.5px; }
 
+/* ------------------------------------------------------------ ordenação */
+.th.sortable {
+  cursor: pointer;
+  user-select: none;
+  transition: color 0.15s;
+}
+
+.th.sortable:hover { color: var(--text); }
+
+.th.sortable.sorted { color: var(--accent-2); }
+
+.th.sortable.sorted::after {
+  content: "↑";
+  margin-left: 4px;
+  font-size: 10px;
+}
+
+.th.sortable.sorted[data-direction="desc"]::after { content: "↓"; }
+
 /* ------------------------------------------------------------ responsivo */
 @media (max-width: 1040px) {
   .shell {

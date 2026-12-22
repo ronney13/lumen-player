@@ -139,6 +139,7 @@ const els = {
   btnRestore: $('#btn-restore'),
   onlineFilterAll: $('#online-filter-all'),
   onlineFilterFav: $('#online-filter-fav'),
+  sortButtons: [...document.querySelectorAll('.th.sortable')],
   // letras
   lyricsPanel: $('#lyrics-panel'),
   lyricsTrack: $('#lyrics-track'),
@@ -185,6 +186,8 @@ const state = {
   mini: false,
   view: 'library',
   libFilter: 'all',
+  sortBy: '',
+  sortDir: 1,
   favorites: new Set(),
   radioFavorites: new Set(),
   onlineFilter: 'all',
@@ -378,10 +381,14 @@ function fadeInCurrent() {
 }
 
 function maybeFadeOut() {
-  if (!state.fade || state.muted || fadingOut) return;
   const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
   if (!duration || duration < 10) return;
   const remaining = duration - (audio.currentTime || 0);
+  if (remaining > 4) {
+    fadingOut = false; // voltou para o meio da faixa: permite novo fade no fim
+    return;
+  }
+  if (!state.fade || state.muted || fadingOut) return;
   if (remaining > 3 || remaining < 0.4) return;
   fadingOut = true;
   fadeTo(0, Math.max(300, remaining * 1000));
@@ -548,6 +555,17 @@ function visibleTracks() {
     entries = entries.filter(({ track }) => `${track.title} ${track.artist} ${track.album}`
       .toLowerCase().includes(query));
   }
+  if (state.sortBy) {
+    const direction = state.sortDir < 0 ? -1 : 1;
+    entries = [...entries].sort((a, b) => {
+      if (state.sortBy === 'duration') {
+        return ((a.track.duration || 0) - (b.track.duration || 0)) * direction;
+      }
+      const valueA = String(a.track[state.sortBy] || '').toLocaleLowerCase('pt-BR');
+      const valueB = String(b.track[state.sortBy] || '').toLocaleLowerCase('pt-BR');
+      return valueA.localeCompare(valueB, 'pt-BR') * direction;
+    });
+  }
   return entries;
 }
 
@@ -597,6 +615,14 @@ function setLibFilter(filter) {
     tab.classList.toggle('active', tab.dataset.libFilter === state.libFilter);
   }
   renderList();
+}
+
+function syncSortButtons() {
+  for (const button of els.sortButtons) {
+    const active = button.dataset.sort === state.sortBy;
+    button.classList.toggle('sorted', active);
+    button.dataset.direction = active ? (state.sortDir < 0 ? 'desc' : 'asc') : '';
+  }
 }
 
 function setView(view) {
@@ -1691,6 +1717,8 @@ function persist() {
     blur: state.blur,
     fade: state.fade,
     themeMode: state.themeMode,
+    sortBy: state.sortBy,
+    sortDir: state.sortDir,
     speed: state.speed,
     history: state.history,
     positions: state.positions,
@@ -2399,6 +2427,23 @@ function bindEvents() {
   for (const tab of els.libTabs) {
     tab.addEventListener('click', () => setLibFilter(tab.dataset.libFilter));
   }
+  for (const button of els.sortButtons) {
+    button.addEventListener('click', () => {
+      const key = button.dataset.sort;
+      if (state.sortBy !== key) {
+        state.sortBy = key;
+        state.sortDir = 1;
+      } else if (state.sortDir === 1) {
+        state.sortDir = -1;
+      } else {
+        state.sortBy = '';
+        state.sortDir = 1;
+      }
+      syncSortButtons();
+      renderList();
+      persistSoon();
+    });
+  }
 
   // playlists
   els.btnCreatePlaylist.addEventListener('click', createPlaylist);
@@ -2646,6 +2691,8 @@ async function init() {
   state.themeMode = ['dark', 'light', 'system'].includes(settings.themeMode)
     ? settings.themeMode
     : state.theme;
+  state.sortBy = ['title', 'album', 'duration'].includes(settings.sortBy) ? settings.sortBy : '';
+  state.sortDir = settings.sortDir === -1 ? -1 : 1;
   state.eqPreset = typeof settings.eqPreset === 'string' ? settings.eqPreset : 'auto';
   state.eqCustom = Array.isArray(settings.eqCustom) && settings.eqCustom.length === 8
     ? settings.eqCustom.map((value) => Number(value) || 0)
@@ -2709,6 +2756,7 @@ async function init() {
   }
   setView('library');
   setLibFilter('all');
+  syncSortButtons();
   renderPlaylists();
   renderAll();
   syncEqualizer();
