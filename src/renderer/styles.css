@@ -2587,6 +2587,27 @@ body.mini .now-title { font-size: 12px; }
 
 body.mini .now-artist { font-size: 10.5px; }
 
+/* barra de seleção múltipla */
+.selection-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 18px;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(90deg, rgba(139, 92, 246, 0.12), rgba(34, 211, 238, 0.05));
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.selection-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+}
+
 /* ------------------------------------------------------------ ordenação */
 .th.sortable {
   cursor: pointer;

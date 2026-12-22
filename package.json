@@ -1,7 +1,7 @@
 {
   "name": "lumen-player",
   "productName": "Lumen Player",
-  "version": "1.19.0",
+  "version": "1.20.0",
   "description": "Player de música elegante e simples para Windows e Linux",
   "main": "src/main/main.js",
   "author": {

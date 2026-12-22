@@ -90,6 +90,11 @@ const els = {
   },
   emptyTitle: $('#empty-title'),
   emptyText: $('#empty-text'),
+  selectionBar: $('#selection-bar'),
+  selectionCount: $('#selection-count'),
+  btnSelRemove: $('#btn-sel-remove'),
+  btnSelClear: $('#btn-sel-clear'),
+  btnQueueToPlaylist: $('#btn-queue-to-playlist'),
   playlistName: $('#playlist-name'),
   btnCreatePlaylist: $('#btn-create-playlist'),
   playlistGrid: $('#playlist-grid'),
@@ -169,6 +174,7 @@ const state = {
   tracks: [],
   index: -1,
   selected: -1,
+  multi: new Set(),
   playing: false,
   shuffle: false,
   repeat: 'off',
@@ -487,7 +493,7 @@ function createTrackRow(track, index, displayNum) {
   row.setAttribute('role', 'option');
   row.setAttribute('aria-selected', index === state.index ? 'true' : 'false');
   if (index === state.index) row.classList.add('active');
-  if (index === state.selected) row.classList.add('selected');
+  if (index === state.selected || state.multi.has(index)) row.classList.add('selected');
 
   const num = el('div', 'track-num');
   num.append(
@@ -545,15 +551,93 @@ function createTrackRow(track, index, displayNum) {
   }
 
   row.append(num, trackInfo, album, duration, actions);
-  row.addEventListener('click', () => {
-    state.selected = index;
-    for (const other of els.list.querySelectorAll('.track.selected')) {
-      other.classList.remove('selected');
-    }
-    row.classList.add('selected');
+  row.addEventListener('click', (event) => {
+    selectTrack(index, {
+      toggle: event.ctrlKey || event.metaKey,
+      range: event.shiftKey,
+    });
   });
   row.addEventListener('dblclick', () => (index >= 0 ? playIndex(index) : playHistoryTrack(track)));
   return row;
+}
+
+function selectTrack(index, { toggle = false, range = false } = {}) {
+  if (range && state.selected >= 0) {
+    const from = Math.min(state.selected, index);
+    const to = Math.max(state.selected, index);
+    for (let i = from; i <= to; i += 1) state.multi.add(i);
+  } else if (toggle) {
+    if (state.multi.has(index)) state.multi.delete(index);
+    else state.multi.add(index);
+    state.selected = index;
+  } else {
+    state.multi.clear();
+    state.selected = index;
+  }
+  syncSelection();
+}
+
+function syncSelection() {
+  for (const row of els.list.querySelectorAll('.track')) {
+    const index = Number(row.dataset.index);
+    row.classList.toggle('selected', index === state.selected || state.multi.has(index));
+  }
+  const count = state.multi.size;
+  if (els.selectionBar) els.selectionBar.classList.toggle('hidden', count === 0);
+  if (els.selectionCount) {
+    els.selectionCount.textContent = `${count} selecionada${count === 1 ? '' : 's'}`;
+  }
+}
+
+function removeSelected() {
+  if (!state.multi.size) return;
+  const indices = [...state.multi].sort((a, b) => a - b);
+  const current = state.tracks[state.index] || null;
+  const currentRemoved = current !== null && indices.includes(state.index);
+  for (const index of [...indices].sort((a, b) => b - a)) state.tracks.splice(index, 1);
+  if (currentRemoved) {
+    audio.pause();
+    state.index = Math.min(indices[0], state.tracks.length - 1);
+    state.cover = null;
+    const track = state.tracks[state.index] || null;
+    if (track) {
+      if (isRemoteTrack(track) && audioRouted) freshAudioElement();
+      audio.src = track.url;
+      audio.load();
+      loadCover(track);
+    } else {
+      audio.removeAttribute('src');
+      audio.load();
+    }
+    syncEqualizer();
+  } else if (current) {
+    state.index = state.tracks.indexOf(current);
+  }
+  lastRemoval = null;
+  state.multi.clear();
+  state.selected = -1;
+  renderAll();
+  persistSoon();
+  showToast(`${indices.length} faixa(s) removida(s).`);
+}
+
+function saveQueueAsPlaylist() {
+  const tracks = state.tracks
+    .filter((track) => !track.isRadio)
+    .map((track) => ({ ...track }));
+  if (!tracks.length) {
+    showToast('A fila está vazia.');
+    return;
+  }
+  const stamp = new Date().toLocaleString('pt-BR', {
+    day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
+  });
+  const playlist = { id: playlistId(), name: `Fila ${stamp}`, tracks, createdAt: Date.now() };
+  state.playlists.push(playlist);
+  state.activePlaylist = playlist.id;
+  renderPlaylists();
+  persistSoon();
+  showToast(`Playlist "${playlist.name}" criada com ${tracks.length} música(s).`);
 }
 
 function visibleTracks() {
@@ -2575,6 +2659,12 @@ function bindEvents() {
   els.btnPlaylistExport.addEventListener('click', () => exportPlaylist(activePlaylist()));
   els.btnPlaylistImport.addEventListener('click', importPlaylist);
   els.btnPlaylistRename.addEventListener('click', () => renamePlaylist(activePlaylist()));
+  els.btnQueueToPlaylist.addEventListener('click', saveQueueAsPlaylist);
+  els.btnSelRemove.addEventListener('click', removeSelected);
+  els.btnSelClear.addEventListener('click', () => {
+    state.multi.clear();
+    syncSelection();
+  });
 
   // podcasts
   els.btnPodcastMore.addEventListener('click', () => {
@@ -2782,7 +2872,8 @@ function bindEvents() {
         }
         break;
       case 'Delete':
-        if (state.selected >= 0) removeTrack(state.selected);
+        if (state.multi.size) removeSelected();
+        else if (state.selected >= 0) removeTrack(state.selected);
         break;
       default:
         break;
