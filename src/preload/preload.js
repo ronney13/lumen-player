@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('api', {
   saveSettings: (data) => ipcRenderer.invoke('settings:save', data),
   setTheme: (theme) => ipcRenderer.invoke('ui:set-theme', theme),
   getSystemTheme: () => ipcRenderer.invoke('theme:system'),
+  setMini: (enabled) => ipcRenderer.invoke('window:mini', enabled),
   onSystemThemeChanged: (callback) => {
     const listener = (_event, theme) => callback(theme);
     ipcRenderer.on('theme:system-changed', listener);

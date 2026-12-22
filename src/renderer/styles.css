@@ -2490,6 +2490,55 @@ body.platform-darwin .titlebar {
   padding: 6px 0;
 }
 
+/* --------------------------------------------------- mini player */
+body.mini .shell,
+body.mini .view-tabs,
+body.mini .drop-overlay {
+  display: none;
+}
+
+body.mini .update-pill,
+body.mini .theme-btn:not(#btn-mini) {
+  display: none;
+}
+
+body.mini .playerbar {
+  margin: 0 8px 8px;
+  height: 62px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  padding: 0 10px;
+  border-radius: 12px;
+}
+
+body.mini .playerbar .volume,
+body.mini .playerbar .seek-row {
+  display: none;
+}
+
+body.mini .controls {
+  gap: 2px;
+}
+
+body.mini .controls .icon-btn:not(#btn-prev):not(#btn-next) {
+  display: none;
+}
+
+body.mini .play-btn {
+  width: 38px;
+  height: 38px;
+}
+
+body.mini .now-cover {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+}
+
+body.mini .now-title { font-size: 12px; }
+
+body.mini .now-artist { font-size: 10.5px; }
+
 /* ------------------------------------------------------------ responsivo */
 @media (max-width: 1040px) {
   .shell {

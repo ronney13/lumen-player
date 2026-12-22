@@ -362,7 +362,7 @@ function registerIpc() {
 
   ipcMain.handle('settings:load', () => store.all());
   ipcMain.handle('settings:save', (_event, data) => {
-    const allowed = ['playlist', 'index', 'volume', 'muted', 'shuffle', 'repeat', 'speed', 'history', 'positions', 'theme', 'themeMode', 'accent', 'eqPreset', 'eqCustom', 'eqByGenre', 'blur', 'favorites', 'radioFavorites', 'playlists'];
+    const allowed = ['playlist', 'index', 'volume', 'muted', 'shuffle', 'repeat', 'speed', 'history', 'positions', 'theme', 'themeMode', 'accent', 'eqPreset', 'eqCustom', 'eqByGenre', 'blur', 'fade', 'favorites', 'radioFavorites', 'playlists'];
     const patch = {};
     for (const key of allowed) {
       if (data && Object.prototype.hasOwnProperty.call(data, key)) patch[key] = data[key];
@@ -382,6 +382,21 @@ function registerIpc() {
   });
 
   ipcMain.handle('theme:system', () => (nativeTheme.shouldUseDarkColors ? 'dark' : 'light'));
+
+  ipcMain.handle('window:mini', (_event, enabled) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return false;
+    const mini = Boolean(enabled);
+    mainWindow.setResizable(!mini);
+    mainWindow.setAlwaysOnTop(mini, 'floating');
+    if (mini) {
+      mainWindow.setMinimumSize(360, 120);
+      mainWindow.setSize(420, 132);
+    } else {
+      mainWindow.setMinimumSize(940, 600);
+      mainWindow.setSize(1180, 760);
+    }
+    return mini;
+  });
 
   // backup/restauração das configurações
   ipcMain.handle('settings:export', async () => {
@@ -578,10 +593,16 @@ function runSmokeTest() {
           el.addEventListener('canplay', async () => {
             try {
               await el.play();
-              setTimeout(() => {
-                clearTimeout(timer);
-                resolve({ ok: el.currentTime > 0, currentTime: el.currentTime, duration: el.duration });
-              }, 700);
+              const started = Date.now();
+              const poll = () => {
+                if (el.currentTime > 0 || Date.now() - started > 4000) {
+                  clearTimeout(timer);
+                  resolve({ ok: el.currentTime > 0, currentTime: el.currentTime, duration: el.duration });
+                  return;
+                }
+                setTimeout(poll, 150);
+              };
+              poll();
             } catch (err) {
               clearTimeout(timer);
               resolve({ ok: false, why: String(err) });

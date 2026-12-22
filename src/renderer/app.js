@@ -133,6 +133,8 @@ const els = {
   ytVolume: $('#yt-volume'),
   btnYoutubePlay: $('#btn-youtube-play'),
   btnYoutubeMusic: $('#btn-youtube-music'),
+  btnMini: $('#btn-mini'),
+  setFade: $('#set-fade'),
   btnBackup: $('#btn-backup'),
   btnRestore: $('#btn-restore'),
   onlineFilterAll: $('#online-filter-all'),
@@ -179,6 +181,8 @@ const state = {
   eqByGenre: {},
   accent: 'lumen',
   blur: true,
+  fade: true,
+  mini: false,
   view: 'library',
   libFilter: 'all',
   favorites: new Set(),
@@ -214,6 +218,9 @@ let sleepLabelTimer = null;
 let pendingResume = 0;
 let lastPositionSave = 0;
 let lyricsActiveLine = -1;
+let fadeTimer = null;
+let fadingOut = false;
+let fadePending = false;
 const EQ_PRESETS = {
   flat:      { label: 'Flat',                 gains: [0, 0, 0, 0, 0, 0, 0, 0] },
   pop:       { label: 'Pop',                  gains: [-1, 2, 4, 4, 2, 0, -1, -1] },
@@ -339,6 +346,53 @@ function toggleTheme() {
 }
 
 // ------------------------------------------------------------------ utils
+// ------------------------------------------------------- transição / mini
+function stopFade() {
+  clearInterval(fadeTimer);
+  fadeTimer = null;
+}
+
+function fadeTo(target, ms, done) {
+  stopFade();
+  const from = audio.volume;
+  const steps = Math.max(1, Math.round(ms / 50));
+  let step = 0;
+  fadeTimer = setInterval(() => {
+    step += 1;
+    const t = Math.min(1, step / steps);
+    audio.volume = Math.max(0, Math.min(1, from + (target - from) * t));
+    if (t >= 1) {
+      stopFade();
+      if (done) done();
+    }
+  }, 50);
+}
+
+function fadeInCurrent() {
+  fadingOut = false;
+  const track = currentTrack();
+  if (!state.fade || state.muted || !track || isRemoteTrack(track)) return;
+  if (!(audio.duration > 10)) return;
+  audio.volume = 0;
+  fadeTo(state.volume, 1200);
+}
+
+function maybeFadeOut() {
+  if (!state.fade || state.muted || fadingOut) return;
+  const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+  if (!duration || duration < 10) return;
+  const remaining = duration - (audio.currentTime || 0);
+  if (remaining > 3 || remaining < 0.4) return;
+  fadingOut = true;
+  fadeTo(0, Math.max(300, remaining * 1000));
+}
+
+function toggleMini() {
+  state.mini = !state.mini;
+  document.body.classList.toggle('mini', state.mini);
+  appApi.setMini(state.mini).catch(() => {});
+}
+
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -634,6 +688,7 @@ async function refreshConfigView() {
   if (els.aboutVersion) els.aboutVersion.textContent = `v${info.version}`;
   if (els.setEqMode) els.setEqMode.value = state.eqPreset === 'manual' ? 'manual' : 'auto';
   if (els.setBlur) els.setBlur.checked = state.blur;
+  if (els.setFade) els.setFade.checked = state.fade;
   syncThemeButtons();
   applyAccent(state.accent, { persist: false });
   try {
@@ -1214,6 +1269,7 @@ function playIndex(index, { autoplay = true } = {}) {
   state.cover = null;
   const saved = state.positions[trackKey(track)];
   pendingResume = !isRadioTrack(track) && saved && saved.t > 5 ? saved.t : 0;
+  fadePending = true;
   recordHistory(track);
   audio.src = track.url;
   audio.load();
@@ -1321,11 +1377,13 @@ function updateProgress() {
   if (!live) {
     updatePositionState(duration, position);
     maybeSavePosition();
+    maybeFadeOut();
   }
   updateLyricsHighlight(position);
 }
 
 function applyVolume(value, { mute = null } = {}) {
+  stopFade();
   const volume = Math.max(0, Math.min(1, Number(value) || 0));
   state.volume = volume;
   audio.volume = volume;
@@ -1631,6 +1689,7 @@ function persist() {
     eqByGenre: state.eqByGenre,
     accent: state.accent,
     blur: state.blur,
+    fade: state.fade,
     themeMode: state.themeMode,
     speed: state.speed,
     history: state.history,
@@ -2255,12 +2314,18 @@ async function saveUpdateConfig() {
 function bindAudioEvents() {
   audio.addEventListener('play', () => {
     state.playing = true;
+    if (fadePending) {
+      fadePending = false;
+      fadeInCurrent();
+    }
     renderNowPlaying();
     renderActiveView();
     drawEqBars();
   });
   audio.addEventListener('pause', () => {
     state.playing = false;
+    stopFade();
+    audio.volume = state.volume;
     renderNowPlaying();
     renderActiveView();
     drawEqBars();
@@ -2309,6 +2374,11 @@ function bindEvents() {
   els.repeat.addEventListener('click', cycleRepeat);
   els.speed.addEventListener('click', cycleSpeed);
   els.sleep.addEventListener('click', cycleSleep);
+  els.btnMini.addEventListener('click', toggleMini);
+  els.setFade.addEventListener('change', () => {
+    state.fade = els.setFade.checked;
+    persistSoon();
+  });
   els.btnLyrics.addEventListener('click', toggleLyrics);
   els.btnLyricsClose.addEventListener('click', () => els.lyricsPanel.classList.add('hidden'));
   els.btnLyricsRefresh.addEventListener('click', () => loadLyrics({ force: true }));
@@ -2584,6 +2654,7 @@ async function init() {
     && !Array.isArray(settings.eqByGenre) ? settings.eqByGenre : {};
   state.accent = typeof settings.accent === 'string' ? settings.accent : 'lumen';
   state.blur = settings.blur !== false;
+  state.fade = settings.fade !== false;
   state.speed = PLAYBACK_SPEEDS.includes(Number(settings.speed)) ? Number(settings.speed) : 1;
   state.history = Array.isArray(settings.history)
     ? settings.history.filter((track) => track && typeof track.url === 'string').slice(0, 100)
