@@ -2308,6 +2308,30 @@ body.platform-darwin .titlebar {
 :root[data-theme="light"] .settings-group { background: rgba(255, 255, 255, .72); }
 :root[data-theme="light"] .switch-knob { background: rgba(255, 255, 255, .8); }
 
+/* botões compactos (velocidade / dormir) */
+.pill-btn {
+  width: auto;
+  min-width: 34px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.pill-btn .icon {
+  width: 13px;
+  height: 13px;
+}
+
+.pill-btn.on {
+  color: var(--accent-2);
+  border-color: rgba(34, 211, 238, 0.4);
+}
+
 /* ------------------------------------------------------------ responsivo */
 @media (max-width: 1040px) {
   .shell {

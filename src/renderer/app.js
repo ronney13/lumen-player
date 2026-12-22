@@ -35,6 +35,9 @@ const els = {
   next: $('#btn-next'),
   shuffle: $('#btn-shuffle'),
   repeat: $('#btn-repeat'),
+  speed: $('#btn-speed'),
+  sleep: $('#btn-sleep'),
+  sleepLabel: $('#sleep-label'),
   seek: $('#seek'),
   timeNow: $('#time-now'),
   timeTotal: $('#time-total'),
@@ -150,6 +153,8 @@ const state = {
   playing: false,
   shuffle: false,
   repeat: 'off',
+  speed: 1,
+  history: [],
   query: '',
   volume: 0.8,
   muted: false,
@@ -181,6 +186,11 @@ let updatePopupVersion = '';
 
 // --------------------------------------------------------------- áudio / EQ
 const EQ_FREQS = [60, 170, 310, 600, 1000, 3000, 6000, 12000];
+const PLAYBACK_SPEEDS = [0.75, 1, 1.25, 1.5, 2];
+const SLEEP_OPTIONS = [15, 30, 60, 90];
+let sleepEndsAt = 0;
+let sleepTimer = null;
+let sleepLabelTimer = null;
 const EQ_PRESETS = {
   flat:      { label: 'Flat',                 gains: [0, 0, 0, 0, 0, 0, 0, 0] },
   pop:       { label: 'Pop',                  gains: [-1, 2, 4, 4, 2, 0, -1, -1] },
@@ -381,7 +391,8 @@ function createTrackRow(track, index, displayNum) {
   );
   num.addEventListener('click', (event) => {
     event.stopPropagation();
-    if (index === state.index) togglePlay();
+    if (index < 0) playHistoryTrack(track);
+    else if (index === state.index) togglePlay();
     else playIndex(index);
   });
 
@@ -414,7 +425,8 @@ function createTrackRow(track, index, displayNum) {
     event.stopPropagation();
     removeTrack(index);
   });
-  actions.append(fav, remove);
+  actions.append(fav);
+  if (index >= 0) actions.append(remove);
 
   row.append(num, trackInfo, album, duration, actions);
   row.addEventListener('click', () => {
@@ -424,7 +436,7 @@ function createTrackRow(track, index, displayNum) {
     }
     row.classList.add('selected');
   });
-  row.addEventListener('dblclick', () => playIndex(index));
+  row.addEventListener('dblclick', () => (index >= 0 ? playIndex(index) : playHistoryTrack(track)));
   return row;
 }
 
@@ -438,6 +450,11 @@ function visibleTracks() {
     entries = anyStamp
       ? [...entries].sort((a, b) => (b.track.addedAt || 0) - (a.track.addedAt || 0))
       : [...entries].reverse();
+  } else if (state.libFilter === 'history') {
+    entries = state.history.map((track) => ({
+      track,
+      index: state.tracks.findIndex((item) => trackKey(item) === trackKey(track)),
+    }));
   }
   if (query) {
     entries = entries.filter(({ track }) => `${track.title} ${track.artist} ${track.album}`
@@ -464,6 +481,7 @@ function renderList() {
       all: ['Sua fila está vazia', 'Arraste arquivos ou pastas de música para cá,<br>ou use os botões ao lado.'],
       fav: ['Nenhuma música curtida', 'Clique no coração de uma música<br>para ela aparecer aqui.'],
       recent: ['Nada por aqui ainda', 'As músicas adicionadas recentemente<br>aparecem nesta aba.'],
+      history: ['Nenhum histórico', 'As músicas que você tocar<br>aparecem aqui.'],
     };
     const [title, text] = messages[state.libFilter] || messages.all;
     els.emptyTitle.textContent = searching ? 'Nada encontrado' : title;
@@ -486,7 +504,7 @@ function toggleFavorite(track) {
 }
 
 function setLibFilter(filter) {
-  state.libFilter = ['all', 'fav', 'recent'].includes(filter) ? filter : 'all';
+  state.libFilter = ['all', 'fav', 'recent', 'history'].includes(filter) ? filter : 'all';
   for (const tab of els.libTabs) {
     tab.classList.toggle('active', tab.dataset.libFilter === state.libFilter);
   }
@@ -664,6 +682,8 @@ function freshAudioElement() {
   sourceNode = null;
   audio.volume = state.volume;
   audio.muted = state.muted;
+  audio.playbackRate = state.speed;
+  audio.defaultPlaybackRate = state.speed;
   bindAudioEvents();
 }
 
@@ -1069,6 +1089,7 @@ function playIndex(index, { autoplay = true } = {}) {
   state.index = index;
   state.selected = index;
   state.cover = null;
+  recordHistory(track);
   audio.src = track.url;
   audio.load();
   syncEqualizer();
@@ -1185,6 +1206,114 @@ function applyVolume(value, { mute = null } = {}) {
 
 function syncShuffle() {
   els.shuffle.classList.toggle('on', state.shuffle);
+}
+
+// ------------------------------------------------- velocidade / dormir
+function applySpeed(speed, { persist = true } = {}) {
+  const value = PLAYBACK_SPEEDS.includes(Number(speed)) ? Number(speed) : 1;
+  state.speed = value;
+  audio.playbackRate = value;
+  audio.defaultPlaybackRate = value;
+  if (els.speed) els.speed.textContent = `${value}x`;
+  if (persist) persistSoon();
+}
+
+function cycleSpeed() {
+  const position = PLAYBACK_SPEEDS.indexOf(state.speed);
+  const nextSpeed = PLAYBACK_SPEEDS[(position + 1) % PLAYBACK_SPEEDS.length];
+  applySpeed(nextSpeed);
+  showToast(`Velocidade ${nextSpeed}x`);
+}
+
+function updateSleepLabel() {
+  if (!els.sleepLabel || !els.sleep) return;
+  if (!sleepEndsAt) {
+    els.sleepLabel.textContent = '';
+    els.sleep.classList.remove('on');
+    els.sleep.title = 'Temporizador para dormir';
+    return;
+  }
+  const minutes = Math.max(1, Math.ceil((sleepEndsAt - Date.now()) / 60000));
+  els.sleepLabel.textContent = `${minutes}m`;
+  els.sleep.classList.add('on');
+  els.sleep.title = `Dormir em ${minutes} min (clique para mudar)`;
+}
+
+function stopSleepTimer() {
+  sleepEndsAt = 0;
+  clearTimeout(sleepTimer);
+  clearInterval(sleepLabelTimer);
+  sleepTimer = null;
+  sleepLabelTimer = null;
+  updateSleepLabel();
+}
+
+function onSleepEnd() {
+  audio.pause();
+  stopSleepTimer();
+  showToast('Temporizador concluído: reprodução pausada.');
+}
+
+function setSleep(minutes) {
+  sleepEndsAt = Date.now() + minutes * 60000;
+  clearTimeout(sleepTimer);
+  clearInterval(sleepLabelTimer);
+  sleepTimer = setTimeout(onSleepEnd, minutes * 60000);
+  sleepLabelTimer = setInterval(updateSleepLabel, 30000);
+  updateSleepLabel();
+  showToast(`Dormir em ${minutes} min.`);
+}
+
+function cycleSleep() {
+  if (!sleepEndsAt) {
+    setSleep(SLEEP_OPTIONS[0]);
+    return;
+  }
+  const remaining = Math.ceil((sleepEndsAt - Date.now()) / 60000);
+  const nextOption = SLEEP_OPTIONS.find((option) => option > remaining);
+  if (!nextOption) {
+    stopSleepTimer();
+    showToast('Temporizador desligado.');
+    return;
+  }
+  setSleep(nextOption);
+}
+
+// --------------------------------------------------- reordenar / histórico
+function moveSelected(delta) {
+  const from = state.selected;
+  const to = from + delta;
+  if (from < 0 || to < 0 || to >= state.tracks.length) return;
+  const current = state.tracks[state.index] || null;
+  const [moved] = state.tracks.splice(from, 1);
+  state.tracks.splice(to, 0, moved);
+  state.selected = to;
+  if (current) state.index = state.tracks.indexOf(current);
+  renderList();
+  persistSoon();
+}
+
+function recordHistory(track) {
+  if (!track) return;
+  const key = trackKey(track);
+  if (!key) return;
+  if (state.history[0] && trackKey(state.history[0]) === key) {
+    state.history[0].playedAt = Date.now();
+  } else {
+    state.history.unshift({ ...track, playedAt: Date.now() });
+    state.history = state.history.slice(0, 100);
+  }
+  persistSoon();
+}
+
+function playHistoryTrack(track) {
+  const existing = state.tracks.findIndex((item) => trackKey(item) === trackKey(track));
+  if (existing !== -1) {
+    playIndex(existing);
+    return;
+  }
+  state.tracks.push({ ...track, addedAt: Date.now() });
+  playIndex(state.tracks.length - 1);
 }
 
 function syncRepeat() {
@@ -1307,6 +1436,8 @@ function persist() {
     eqByGenre: state.eqByGenre,
     accent: state.accent,
     blur: state.blur,
+    speed: state.speed,
+    history: state.history,
     favorites: [...state.favorites],
     playlists: state.playlists,
   }).catch(() => {});
@@ -1850,6 +1981,8 @@ function bindEvents() {
   els.next.addEventListener('click', () => next());
   els.shuffle.addEventListener('click', toggleShuffle);
   els.repeat.addEventListener('click', cycleRepeat);
+  els.speed.addEventListener('click', cycleSpeed);
+  els.sleep.addEventListener('click', cycleSleep);
   els.addFiles.addEventListener('click', addFiles);
   els.addFolder.addEventListener('click', addFolder);
   els.clear.addEventListener('click', clearAll);
@@ -2046,11 +2179,13 @@ function bindEvents() {
         break;
       case 'ArrowUp':
         event.preventDefault();
-        applyVolume(state.volume + 0.05, { mute: false });
+        if (event.altKey) moveSelected(-1);
+        else applyVolume(state.volume + 0.05, { mute: false });
         break;
       case 'ArrowDown':
         event.preventDefault();
-        applyVolume(state.volume - 0.05, { mute: false });
+        if (event.altKey) moveSelected(1);
+        else applyVolume(state.volume - 0.05, { mute: false });
         break;
       case 'KeyO':
         if (event.ctrlKey) {
@@ -2093,6 +2228,10 @@ async function init() {
     && !Array.isArray(settings.eqByGenre) ? settings.eqByGenre : {};
   state.accent = typeof settings.accent === 'string' ? settings.accent : 'lumen';
   state.blur = settings.blur !== false;
+  state.speed = PLAYBACK_SPEEDS.includes(Number(settings.speed)) ? Number(settings.speed) : 1;
+  state.history = Array.isArray(settings.history)
+    ? settings.history.filter((track) => track && typeof track.url === 'string').slice(0, 100)
+    : [];
   state.favorites = new Set(
     Array.isArray(settings.favorites)
       ? settings.favorites.filter((key) => typeof key === 'string') : [],
@@ -2109,6 +2248,7 @@ async function init() {
   buildAccentPicker();
   applyAccent(state.accent, { persist: false });
   applyVolume(state.volume, { mute: state.muted });
+  applySpeed(state.speed, { persist: false });
   syncShuffle();
   syncRepeat();
 

@@ -230,6 +230,7 @@
               <button class="lib-tab active" data-lib-filter="all" type="button">Todas</button>
               <button class="lib-tab" data-lib-filter="fav" type="button">Curtidas</button>
               <button class="lib-tab" data-lib-filter="recent" type="button">Recentes</button>
+              <button class="lib-tab" data-lib-filter="history" type="button">Histórico</button>
             </div>
           </div>
           <div class="library-tools">
@@ -488,6 +489,10 @@
         <button id="btn-play" class="play-btn" title="Reproduzir (Espaço)" type="button"><svg class="icon"><use href="#i-play"/></svg></button>
         <button id="btn-next" class="icon-btn" title="Próxima" type="button"><svg class="icon"><use href="#i-next"/></svg></button>
         <button id="btn-repeat" class="icon-btn" title="Repetir" type="button"><svg class="icon"><use href="#i-repeat"/></svg></button>
+        <button id="btn-speed" class="icon-btn pill-btn" title="Velocidade de reprodução" type="button">1x</button>
+        <button id="btn-sleep" class="icon-btn pill-btn" title="Temporizador para dormir" type="button">
+          <svg class="icon"><use href="#i-moon"/></svg><span id="sleep-label"></span>
+        </button>
       </div>
       <div class="seek-row">
         <span id="time-now" class="time">0:00</span>
