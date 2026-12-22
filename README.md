@@ -12,19 +12,25 @@ O Lumen foi feito para ser bonito, leve de usar e direto ao ponto: você adicion
 
 ## Recursos
 
-- **Abas no app**: **Biblioteca** (fila com filtros Todas / Curtidas / Recentes), **Playlists**, **Online** (rádios) e **Podcasts**.
-- **Podcasts**: aba com o feed do **Diocast (Diolinux)** — lista de episódios com data e duração, um clique para tocar (baixa e reproduz direto do feed RSS).
-- **Playlists**: crie playlists, adicione a fila atual, toque a playlist inteira ou uma faixa e remova músicas.
-- **Curtidas**: coração em cada música; a aba Curtidas mostra só o que você favoritou.
+- **Abas no app**: **Biblioteca**, **Playlists**, **Online** (rádios), **Podcasts**, **YouTube** e **Configurações**.
+- **Biblioteca**: fila com busca, filtros **Todas / Curtidas / Recentes / Histórico** e ordenação por Título, Álbum ou Duração (clique no cabeçalho).
 - **Reprodução local**: MP3, FLAC, WAV, OGG/Opus, M4A/AAC, WebM/WMA/AIFF/APE e outros formatos suportados pelo motor de áudio.
-- **Fila de reprodução**: adicionar arquivos ou pastas, arrastar e soltar, busca por título/artista/álbum, remover/limpar.
-- **Capas e metadados**: título, artista, álbum, duração e capa embutida.
-- **Controles**: play/pause, anterior/próxima, barra de progresso, volume/mudo, aleatório e repetição.
-- **Equalizador automático por gênero**: detecta o gênero da música e aplica o preset em tempo real (Pop, Rock, MPB, Samba/Pagode, Sertanejo/Forró, Funk, Eletrônica/Dance, Hip Hop/Rap, Jazz/Lo‑Fi, Clássica, Gospel, Reggae, Metal, Voz/Notícias) + modo manual.
-- **Rádios online do Brasil** na aba Online, por gênero (Pop/Rock, MPB, Samba/Pagode, Sertanejo/Forró, Funk/Pop, Gospel, Pop/Dance, Lo‑Fi, Rap, Reggae, Clássica/Light, Notícias): clique na estação para tocar, pause/retome pelo botão play.
-- **Modo claro e escuro** com visual em vidro/blur, e **8 temas de cor** (Lumen, Oceano, Floresta, Sunset, Neon, Rosa, Âmbar, Mono) em Configurações → Aparência.
-- **Atalhos**: Espaço, ←/→, Ctrl+←/→, ↑/↓, Ctrl+O, Del. Integração com teclas de mídia.
-- **Atualização automática** (Windows): ao abrir o app ele verifica se há versão nova e mostra um popup de **Nova versão disponível** com o botão **Atualizar agora** (baixa, confere o SHA‑256 e instala na hora escolhida).
+- **Fila de reprodução**: adicionar arquivos ou pastas, arrastar e soltar, tocar em seguida, reordenar (Alt+↑/↓), remover/limpar.
+- **Capas e metadados**: título, artista, álbum, gênero, duração e capa embutida.
+- **Controles**: play/pause, anterior/próxima, barra de progresso, volume/mudo, aleatório, repetição, velocidade (0.75x–2x), temporizador para dormir e mini player.
+- **Transição suave** (fade) no início/fim das músicas, configurável.
+- **Retomar de onde parou**: músicas e episódios voltam do ponto salvo.
+- **Letras**: .lrc sincronizado, letra embutida ou busca online (LRCLIB), com destaque da linha atual e clique para pular.
+- **Equalizador de 8 bandas**: automático por gênero, manual com sliders (ajuste salvo por gênero) e presets.
+- **Rádios online do Brasil**: 50 estações agrupadas por estilo (incluindo católicas), com favoritas.
+- **Podcasts**: Diocast (Diolinux) via RSS, com capa, data e duração.
+- **YouTube**: player oficial embutido controlado pela barra do Lumen (link do YouTube / YouTube Music).
+- **Playlists**: criar, tocar, adicionar a fila atual, remover, importar/exportar **M3U**.
+- **Curtidas** e **histórico** de reprodução.
+- **Aparência**: modo claro/escuro/seguir o sistema, 8 temas de cor, efeito de vidro (blur) e botões em vidro líquido.
+- **Atalhos**: Espaço, ←/→, Ctrl+←/→, ↑/↓, Alt+↑/↓, Ctrl+O, Del. Integração com teclas de mídia.
+- **Backup das configurações** (exportar/restaurar JSON).
+- **Atualização automática** (Windows): avisa quando há versão nova (instalação automática opcional).
 
 ## Download / Instalação
 
