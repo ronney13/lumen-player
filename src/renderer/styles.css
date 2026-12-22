@@ -738,7 +738,7 @@ body.platform-darwin .titlebar {
 .track-header,
 .track {
   display: grid;
-  grid-template-columns: 34px minmax(0, 2.2fr) minmax(0, 1.3fr) 64px 62px;
+  grid-template-columns: 34px minmax(0, 2.2fr) minmax(0, 1.3fr) 64px 92px;
   align-items: center;
   gap: 12px;
   padding: 0 18px;
@@ -937,6 +937,32 @@ body.platform-darwin .titlebar {
 .row-fav .icon {
   width: 14px;
   height: 14px;
+}
+
+.row-next {
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--faint);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s, color 0.15s, background 0.15s;
+}
+
+.track:hover .row-next { opacity: 1; }
+
+.row-next:hover {
+  color: var(--accent-2);
+  background: rgba(34, 211, 238, 0.1);
+}
+
+.row-next .icon {
+  width: 13px;
+  height: 13px;
 }
 
 /* ----------------------------------------------------------------- vazio */
@@ -2340,7 +2366,7 @@ body.platform-darwin .titlebar {
 
   .track-header,
   .track {
-    grid-template-columns: 30px minmax(0, 1fr) 60px 58px;
+    grid-template-columns: 30px minmax(0, 1fr) 60px 84px;
   }
 
   .track-header span:nth-child(3),

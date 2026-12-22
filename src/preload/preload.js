@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('api', {
   // biblioteca
   pickFiles: () => ipcRenderer.invoke('dialog:open-files'),
   pickFolder: () => ipcRenderer.invoke('dialog:open-folder'),
+  saveM3u: (payload) => ipcRenderer.invoke('dialog:save-m3u', payload),
+  openM3u: () => ipcRenderer.invoke('dialog:open-m3u'),
   expandPaths: (paths) => ipcRenderer.invoke('library:expand', paths),
   scanFolder: (folder) => ipcRenderer.invoke('library:scan', folder),
   readMetadata: (paths) => ipcRenderer.invoke('library:metadata', paths),

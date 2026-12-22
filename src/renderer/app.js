@@ -99,6 +99,8 @@ const els = {
   playlistTrackList: $('#playlist-track-list'),
   btnPlaylistPlay: $('#btn-playlist-play'),
   btnPlaylistAddQueue: $('#btn-playlist-add-queue'),
+  btnPlaylistExport: $('#btn-playlist-export'),
+  btnPlaylistImport: $('#btn-playlist-import'),
   btnPlaylistDelete: $('#btn-playlist-delete'),
   onlineGrid: $('#online-grid'),
   onlineHint: $('#online-hint'),
@@ -169,6 +171,7 @@ const state = {
   favorites: new Set(),
   playlists: [],
   activePlaylist: null,
+  positions: {},
   podcast: null,
   podcastShown: 60,
   cover: null,
@@ -191,6 +194,8 @@ const SLEEP_OPTIONS = [15, 30, 60, 90];
 let sleepEndsAt = 0;
 let sleepTimer = null;
 let sleepLabelTimer = null;
+let pendingResume = 0;
+let lastPositionSave = 0;
 const EQ_PRESETS = {
   flat:      { label: 'Flat',                 gains: [0, 0, 0, 0, 0, 0, 0, 0] },
   pop:       { label: 'Pop',                  gains: [-1, 2, 4, 4, 2, 0, -1, -1] },
@@ -426,7 +431,18 @@ function createTrackRow(track, index, displayNum) {
     removeTrack(index);
   });
   actions.append(fav);
-  if (index >= 0) actions.append(remove);
+  if (index >= 0) {
+    const queueNext = el('button', 'row-next');
+    queueNext.type = 'button';
+    queueNext.title = 'Tocar em seguida';
+    queueNext.append(icon('i-next'));
+    queueNext.addEventListener('click', (event) => {
+      event.stopPropagation();
+      playNext(index);
+    });
+    actions.prepend(queueNext);
+    actions.append(remove);
+  }
 
   row.append(num, trackInfo, album, duration, actions);
   row.addEventListener('click', () => {
@@ -1079,6 +1095,52 @@ function renderPlaylists() {
   });
 }
 
+// ---------------------------------------------------- importar/exportar M3U
+function playlistToM3u(playlist) {
+  const lines = ['#EXTM3U', `#PLAYLIST:${playlist.name}`];
+  for (const track of playlist.tracks) {
+    if (!track.path || !/^([a-zA-Z]:[\\/]|\/)/.test(track.path)) continue;
+    lines.push(`#EXTINF:${Math.round(track.duration || 0)},${track.artist || 'Desconhecido'} - ${track.title || ''}`);
+    lines.push(track.path);
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+async function exportPlaylist(playlist) {
+  if (!playlist) return;
+  if (!playlist.tracks.length) {
+    showToast('Playlist vazia.');
+    return;
+  }
+  const saved = await appApi.saveM3u({ name: playlist.name, content: playlistToM3u(playlist) });
+  if (saved) showToast('Playlist exportada.');
+}
+
+async function importPlaylist() {
+  const file = await appApi.openM3u();
+  if (!file) return;
+  const paths = String(file.content || '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('#'));
+  if (!paths.length) {
+    showToast('Nenhuma música encontrada na playlist.');
+    return;
+  }
+  const name = (String(file.path).split(/[\\/]/).pop() || 'Importada').replace(/\.m3u8?$/i, '');
+  const playlist = { id: playlistId(), name, tracks: [], createdAt: Date.now() };
+  state.playlists.push(playlist);
+  state.activePlaylist = playlist.id;
+  await addPaths(paths);
+  const wanted = new Set(paths.map((item) => item.toLowerCase()));
+  playlist.tracks = state.tracks
+    .filter((track) => wanted.has(String(track.path).toLowerCase()))
+    .map((track) => ({ ...track }));
+  renderPlaylists();
+  persistSoon();
+  showToast(`Playlist "${name}" importada (${playlist.tracks.length} música(s)).`);
+}
+
 // ------------------------------------------------------------- reprodução
 function playIndex(index, { autoplay = true } = {}) {
   const track = state.tracks[index];
@@ -1089,6 +1151,8 @@ function playIndex(index, { autoplay = true } = {}) {
   state.index = index;
   state.selected = index;
   state.cover = null;
+  const saved = state.positions[trackKey(track)];
+  pendingResume = !isRadioTrack(track) && saved && saved.t > 5 ? saved.t : 0;
   recordHistory(track);
   audio.src = track.url;
   audio.load();
@@ -1158,6 +1222,11 @@ function prev() {
 
 function onEnded() {
   if (isRadioTrack(currentTrack())) return; // rádio ao vivo não avança a fila
+  const endedKey = trackKey(currentTrack());
+  if (endedKey && state.positions[endedKey]) {
+    delete state.positions[endedKey];
+    persistSoon();
+  }
   if (state.repeat === 'one') {
     audio.currentTime = 0;
     audio.play().catch(() => {});
@@ -1187,7 +1256,10 @@ function updateProgress() {
   els.seek.value = live ? '0' : String(Math.round(fraction * 1000));
   els.seek.disabled = live;
   setFill(els.seek, live ? 0 : fraction * 100);
-  if (!live) updatePositionState(duration, position);
+  if (!live) {
+    updatePositionState(duration, position);
+    maybeSavePosition();
+  }
 }
 
 function applyVolume(value, { mute = null } = {}) {
@@ -1316,6 +1388,66 @@ function playHistoryTrack(track) {
   playIndex(state.tracks.length - 1);
 }
 
+// ------------------------------------------------- retomar / tocar em seguida
+function savePosition() {
+  const track = currentTrack();
+  if (!track || isRadioTrack(track)) return;
+  const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+  if (!duration || duration < 30) return;
+  const key = trackKey(track);
+  if (!key) return;
+  const position = audio.currentTime || 0;
+  if (position < 5 || position > duration - 10) {
+    delete state.positions[key];
+  } else {
+    state.positions[key] = { t: position, at: Date.now() };
+  }
+  const keys = Object.keys(state.positions);
+  if (keys.length > 300) {
+    keys.sort((a, b) => (state.positions[a].at || 0) - (state.positions[b].at || 0));
+    for (const oldKey of keys.slice(0, keys.length - 300)) delete state.positions[oldKey];
+  }
+  persistSoon();
+}
+
+function maybeSavePosition() {
+  const now = Date.now();
+  if (now - lastPositionSave < 5000) return;
+  lastPositionSave = now;
+  savePosition();
+}
+
+function resumePosition() {
+  if (!pendingResume) return;
+  const target = pendingResume;
+  pendingResume = 0;
+  const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+  const position = duration ? Math.min(target, duration - 2) : target;
+  if (!(position > 1)) return;
+  try {
+    audio.currentTime = position;
+    showToast(`Retomando de ${fmtTime(position)}`);
+  } catch {
+    /* stream sem busca */
+  }
+}
+
+function playNext(index) {
+  if (index < 0 || index >= state.tracks.length || index === state.index) return;
+  const current = state.tracks[state.index] || null;
+  const [moved] = state.tracks.splice(index, 1);
+  if (current) {
+    const currentIndex = state.tracks.indexOf(current);
+    state.tracks.splice(currentIndex + 1, 0, moved);
+    state.index = currentIndex;
+  } else {
+    state.tracks.unshift(moved);
+  }
+  renderList();
+  persistSoon();
+  showToast('Toca em seguida.');
+}
+
 function syncRepeat() {
   els.repeat.classList.toggle('on', state.repeat !== 'off');
   els.repeat.querySelector('use').setAttribute(
@@ -1438,6 +1570,7 @@ function persist() {
     blur: state.blur,
     speed: state.speed,
     history: state.history,
+    positions: state.positions,
     favorites: [...state.favorites],
     playlists: state.playlists,
   }).catch(() => {});
@@ -1949,6 +2082,7 @@ function bindAudioEvents() {
       renderStats();
       persistSoon();
     }
+    resumePosition();
     updateProgress();
   });
   audio.addEventListener('ended', onEnded);
@@ -2009,6 +2143,8 @@ function bindEvents() {
   els.btnPlaylistPlay.addEventListener('click', () => playPlaylist(activePlaylist()));
   els.btnPlaylistAddQueue.addEventListener('click', () => addQueueToPlaylist(activePlaylist()));
   els.btnPlaylistDelete.addEventListener('click', () => deletePlaylist(activePlaylist()));
+  els.btnPlaylistExport.addEventListener('click', () => exportPlaylist(activePlaylist()));
+  els.btnPlaylistImport.addEventListener('click', importPlaylist);
 
   // podcasts
   els.btnPodcastMore.addEventListener('click', () => {
@@ -2232,6 +2368,14 @@ async function init() {
   state.history = Array.isArray(settings.history)
     ? settings.history.filter((track) => track && typeof track.url === 'string').slice(0, 100)
     : [];
+  state.positions = {};
+  if (settings.positions && typeof settings.positions === 'object' && !Array.isArray(settings.positions)) {
+    for (const [key, value] of Object.entries(settings.positions)) {
+      if (value && typeof value.t === 'number' && value.t > 0) {
+        state.positions[key] = { t: value.t, at: Number(value.at) || 0 };
+      }
+    }
+  }
   state.favorites = new Set(
     Array.isArray(settings.favorites)
       ? settings.favorites.filter((key) => typeof key === 'string') : [],

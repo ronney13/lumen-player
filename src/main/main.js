@@ -255,6 +255,30 @@ function registerIpc() {
     return result.canceled ? null : result.filePaths[0];
   });
 
+  ipcMain.handle('dialog:save-m3u', async (_event, payload) => {
+    const name = String((payload && payload.name) || 'playlist');
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: 'Exportar playlist',
+      defaultPath: `${name}.m3u8`,
+      filters: [{ name: 'Playlist M3U', extensions: ['m3u', 'm3u8'] }],
+    });
+    if (result.canceled || !result.filePath) return null;
+    await fsp.writeFile(result.filePath, String((payload && payload.content) || ''), 'utf8');
+    return result.filePath;
+  });
+
+  ipcMain.handle('dialog:open-m3u', async () => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Importar playlist',
+      properties: ['openFile'],
+      filters: [{ name: 'Playlist M3U', extensions: ['m3u', 'm3u8'] }],
+    });
+    if (result.canceled || !result.filePaths.length) return null;
+    const filePath = result.filePaths[0];
+    const content = await fsp.readFile(filePath, 'latin1');
+    return { path: filePath, content };
+  });
+
   ipcMain.handle('library:expand', (_event, paths) => expandPaths(paths));
   ipcMain.handle('library:scan', (_event, folder) => scanFolder(folder));
   ipcMain.handle('library:metadata', (_event, paths) => readMetadata(paths || []));
@@ -262,7 +286,7 @@ function registerIpc() {
 
   ipcMain.handle('settings:load', () => store.all());
   ipcMain.handle('settings:save', (_event, data) => {
-    const allowed = ['playlist', 'index', 'volume', 'muted', 'shuffle', 'repeat', 'speed', 'history', 'theme', 'accent', 'eqPreset', 'eqCustom', 'eqByGenre', 'blur', 'favorites', 'playlists'];
+    const allowed = ['playlist', 'index', 'volume', 'muted', 'shuffle', 'repeat', 'speed', 'history', 'positions', 'theme', 'accent', 'eqPreset', 'eqCustom', 'eqByGenre', 'blur', 'favorites', 'playlists'];
     const patch = {};
     for (const key of allowed) {
       if (data && Object.prototype.hasOwnProperty.call(data, key)) patch[key] = data[key];
