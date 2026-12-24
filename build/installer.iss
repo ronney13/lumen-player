@@ -39,7 +39,6 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 CloseApplications=yes
 RestartApplications=no
-AllowNoIcons=yes
 VersionInfoVersion={#AppVersion}
 VersionInfoCompany={#AppPublisher}
 VersionInfoDescription={#AppName} - instalador
@@ -138,7 +137,8 @@ Root: HKCU; Subkey: "Software\Classes\LumenPlayer.audio\shell\open"; ValueType: 
 Root: HKCU; Subkey: "Software\Classes\LumenPlayer.audio\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""
 
 ; Registro por aplicativo (Windows usa para "Abrir com")
-Root: HKCU; Subkey: "Software\Classes\Applications\{#AppExe}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"",0"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Applications\{#AppExe}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Applications\{#AppExe}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"",0"
 Root: HKCU; Subkey: "Software\Classes\Applications\{#AppExe}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""
 Root: HKCU; Subkey: "Software\Classes\Applications\{#AppExe}\SupportedTypes"; ValueType: string; ValueName: ".mp3"; ValueData: ""
 Root: HKCU; Subkey: "Software\Classes\Applications\{#AppExe}\SupportedTypes"; ValueType: string; ValueName: ".m4a"; ValueData: ""
@@ -218,9 +218,9 @@ begin
     False, False);
   ShortcutsPage.Add(ExpandConstant('{cm:DesktopIcon}'));
   ShortcutsPage.Add(ExpandConstant('{cm:StartMenuIcon}'));
-  { marcados por padrão; /NODESKTOPICON e /NOSTARTMENUICON desmarcam }
-  ShortcutsPage.Values[0] := not CmdLineHas('/NODESKTOPICON');
-  ShortcutsPage.Values[1] := not CmdLineHas('/NOSTARTMENUICON');
+  { marcados por padrão; /NOICONS, /NODESKTOPICON e /NOSTARTMENUICON desmarcam }
+  ShortcutsPage.Values[0] := not CmdLineHas('/NOICONS') and not CmdLineHas('/NODESKTOPICON');
+  ShortcutsPage.Values[1] := not CmdLineHas('/NOICONS') and not CmdLineHas('/NOSTARTMENUICON');
 end;
 
 function WantsDesktopIcon: Boolean;

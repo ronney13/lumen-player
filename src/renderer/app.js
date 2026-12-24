@@ -235,6 +235,8 @@ let fadingOut = false;
 let fadePending = false;
 let positionsDirty = false;
 let lastRemoval = null;
+let bootReady = false;
+const pendingOpenPaths = [];
 const EQ_PRESETS = {
   flat:      { label: 'Flat',                 gains: [0, 0, 0, 0, 0, 0, 0, 0] },
   pop:       { label: 'Pop',                  gains: [-1, 2, 4, 4, 2, 0, -1, -1] },
@@ -350,7 +352,7 @@ function applyTheme(theme, { persist = true } = {}) {
   const label = state.theme === 'light' ? 'Ativar modo escuro' : 'Ativar modo claro';
   els.theme.title = label;
   els.theme.setAttribute('aria-label', label);
-  appApi.setTheme(state.theme).catch(() => {});
+  if (appApi.setTheme) appApi.setTheme(state.theme).catch(() => {});
   syncThemeButtons();
   if (persist) persistSoon();
 }
@@ -402,13 +404,16 @@ function maybeFadeOut() {
   if (!state.fade || state.muted || fadingOut) return;
   if (remaining > 3 || remaining < 0.4) return;
   fadingOut = true;
-  fadeTo(0, Math.max(300, remaining * 1000));
+  fadeTo(0, Math.max(300, remaining * 1000), () => {
+    fadingOut = false;
+    fadePending = true;
+  });
 }
 
 function toggleMini() {
   state.mini = !state.mini;
   document.body.classList.toggle('mini', state.mini);
-  appApi.setMini(state.mini).catch(() => {});
+  if (appApi.setMini) appApi.setMini(state.mini).catch(() => {});
 }
 
 function el(tag, className, text) {
@@ -491,7 +496,8 @@ function createTrackRow(track, index, displayNum) {
   const row = el('div', 'track');
   row.dataset.index = String(index);
   row.setAttribute('role', 'option');
-  row.setAttribute('aria-selected', index === state.index ? 'true' : 'false');
+  row.setAttribute('aria-selected',
+    index === state.selected || state.multi.has(index) ? 'true' : 'false');
   if (index === state.index) row.classList.add('active');
   if (index === state.selected || state.multi.has(index)) row.classList.add('selected');
 
@@ -561,12 +567,27 @@ function createTrackRow(track, index, displayNum) {
   return row;
 }
 
+// Índices da seleção múltipla são da fila (nunca do histórico, que usa -1).
+// Qualquer mudança na lista deve limpar a seleção para evitar índices órfãos.
+function clearSelection() {
+  state.multi.clear();
+  state.selected = -1;
+  syncSelection();
+}
+
 function selectTrack(index, { toggle = false, range = false } = {}) {
-  if (range && state.selected >= 0) {
+  if (!Number.isInteger(index) || index < 0 || index >= state.tracks.length) return;
+  if (range && state.selected >= 0 && state.selected < state.tracks.length) {
     const from = Math.min(state.selected, index);
     const to = Math.max(state.selected, index);
+    state.multi.clear();
     for (let i = from; i <= to; i += 1) state.multi.add(i);
+    state.selected = index;
   } else if (toggle) {
+    // Primeiro Ctrl+clique preserva a faixa já selecionada e acumula a nova.
+    if (!state.multi.size && state.selected >= 0 && state.selected < state.tracks.length) {
+      state.multi.add(state.selected);
+    }
     if (state.multi.has(index)) state.multi.delete(index);
     else state.multi.add(index);
     state.selected = index;
@@ -578,9 +599,13 @@ function selectTrack(index, { toggle = false, range = false } = {}) {
 }
 
 function syncSelection() {
-  for (const row of els.list.querySelectorAll('.track')) {
-    const index = Number(row.dataset.index);
-    row.classList.toggle('selected', index === state.selected || state.multi.has(index));
+  if (els.list) {
+    for (const row of els.list.querySelectorAll('.track')) {
+      const index = Number(row.dataset.index);
+      const selected = index === state.selected || state.multi.has(index);
+      row.classList.toggle('selected', selected);
+      row.setAttribute('aria-selected', selected ? 'true' : 'false');
+    }
   }
   const count = state.multi.size;
   if (els.selectionBar) els.selectionBar.classList.toggle('hidden', count === 0);
@@ -591,13 +616,31 @@ function syncSelection() {
 
 function removeSelected() {
   if (!state.multi.size) return;
-  const indices = [...state.multi].sort((a, b) => a - b);
+  const indices = [...state.multi]
+    .filter((index) => Number.isInteger(index) && index >= 0 && index < state.tracks.length)
+    .sort((a, b) => a - b);
+  if (!indices.length) {
+    clearSelection();
+    return;
+  }
+  const removedSet = new Set(indices);
   const current = state.tracks[state.index] || null;
-  const currentRemoved = current !== null && indices.includes(state.index);
+  const currentRemoved = current !== null && removedSet.has(state.index);
+  const removedBeforeCurrent = indices.filter((index) => index < state.index).length;
   for (const index of [...indices].sort((a, b) => b - a)) state.tracks.splice(index, 1);
   if (currentRemoved) {
+    stopFade();
+    fadingOut = false;
+    fadePending = false;
+    pendingResume = 0;
+    state.playing = false;
     audio.pause();
-    state.index = Math.min(indices[0], state.tracks.length - 1);
+    audio.volume = state.volume;
+    const nextIndex = Math.min(
+      Math.max(0, state.index - removedBeforeCurrent),
+      state.tracks.length - 1,
+    );
+    state.index = state.tracks.length ? nextIndex : -1;
     state.cover = null;
     const track = state.tracks[state.index] || null;
     if (track) {
@@ -614,8 +657,11 @@ function removeSelected() {
     state.index = state.tracks.indexOf(current);
   }
   lastRemoval = null;
-  state.multi.clear();
-  state.selected = -1;
+  clearSelection();
+  if (state.selected < 0 && state.tracks.length) {
+    state.selected = Math.min(indices[0], state.tracks.length - 1);
+    syncSelection();
+  }
   renderAll();
   persistSoon();
   showToast(`${indices.length} faixa(s) removida(s).`);
@@ -623,7 +669,7 @@ function removeSelected() {
 
 function saveQueueAsPlaylist() {
   const tracks = state.tracks
-    .filter((track) => !track.isRadio)
+    .filter((track) => !isRemoteTrack(track))
     .map((track) => ({ ...track }));
   if (!tracks.length) {
     showToast('A fila está vazia.');
@@ -716,6 +762,7 @@ function toggleFavorite(track) {
 
 function setLibFilter(filter) {
   state.libFilter = ['all', 'fav', 'recent', 'history'].includes(filter) ? filter : 'all';
+  clearSelection();
   for (const tab of els.libTabs) {
     tab.classList.toggle('active', tab.dataset.libFilter === state.libFilter);
   }
@@ -731,8 +778,11 @@ function syncSortButtons() {
 }
 
 function setView(view) {
+  const previousView = state.view;
   state.view = ['library', 'playlists', 'online', 'podcasts', 'youtube', 'config']
     .includes(view) ? view : 'library';
+  // O iframe do YouTube continua tocando mesmo escondido: pausa ao sair da aba.
+  if (previousView === 'youtube' && state.view !== 'youtube') pauseYouTube();
   for (const tab of els.viewTabs) {
     const active = tab.dataset.viewTab === state.view;
     tab.classList.toggle('active', active);
@@ -798,12 +848,12 @@ async function applyThemeMode(mode, { persist = true } = {}) {
   let effective = state.themeMode;
   if (effective === 'system') {
     try {
-      effective = await appApi.getSystemTheme();
+      effective = (appApi.getSystemTheme && await appApi.getSystemTheme()) || state.theme;
     } catch {
       effective = state.theme;
     }
   }
-  applyTheme(effective, { persist: false });
+  applyTheme(effective || state.theme, { persist: false });
   if (persist) persistSoon();
 }
 
@@ -1071,7 +1121,7 @@ function drawEqBars() {
   if (!bars.length) return;
   let data = null;
   const draw = () => {
-    if (!analyser || !state.playing) {
+    if (!analyser || !audioRouted || !state.playing) {
       bars.forEach((b, i) => { b.style.height = `${10 + (i % 3) * 4}px`; });
       eqAnimFrame = null;
       return;
@@ -1138,8 +1188,9 @@ function renderOnline() {
     section.append(el('h3', 'online-section-title', group));
     const grid = el('div', 'online-grid-inner');
     for (const station of list) {
-      const card = el('button', 'online-card');
-      card.type = 'button';
+      const card = el('div', 'online-card');
+      card.setAttribute('role', 'button');
+      card.tabIndex = 0;
       const isCurrent = Boolean(cur && cur.radioId === station.id);
       const playing = isCurrent && state.playing;
       card.classList.toggle('active', isCurrent);
@@ -1169,6 +1220,12 @@ function renderOnline() {
 
       card.append(head, name, genre, action);
       card.addEventListener('click', () => playRadio(station));
+      card.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          playRadio(station);
+        }
+      });
       grid.append(card);
     }
     section.append(grid);
@@ -1236,7 +1293,7 @@ function createPlaylist() {
 function addQueueToPlaylist(playlist) {
   if (!playlist) return;
   const have = new Set(playlist.tracks.map(trackKey));
-  const fresh = state.tracks.filter((track) => !track.isRadio && !have.has(trackKey(track)));
+  const fresh = state.tracks.filter((track) => !isRemoteTrack(track) && !have.has(trackKey(track)));
   playlist.tracks.push(...fresh.map((track) => ({ ...track })));
   renderPlaylists();
   persistSoon();
@@ -1252,6 +1309,8 @@ function playPlaylist(playlist, startIndex = 0) {
   }
   state.tracks = playlist.tracks.map((track) => ({ ...track }));
   state.index = -1;
+  clearSelection();
+  lastRemoval = null;
   renderAll();
   playIndex(Math.max(0, Math.min(startIndex, state.tracks.length - 1)));
 }
@@ -1377,8 +1436,11 @@ function renderPlaylists() {
 // ---------------------------------------------------- importar/exportar M3U
 function playlistToM3u(playlist) {
   const lines = ['#EXTM3U', `#PLAYLIST:${playlist.name}`];
+  const mobile = document.body.classList.contains('platform-mobile');
   for (const track of playlist.tracks) {
-    if (!track.path || !/^([a-zA-Z]:[\\/]|\/)/.test(track.path)) continue;
+    if (!track.path || isRemoteTrack(track)) continue;
+    // No desktop só exportamos caminhos absolutos; no celular, caminhos relativos.
+    if (!mobile && !/^([a-zA-Z]:[\\/]|\\\\|\/)/.test(track.path)) continue;
     lines.push(`#EXTINF:${Math.round(track.duration || 0)},${track.artist || 'Desconhecido'} - ${track.title || ''}`);
     lines.push(track.path);
   }
@@ -1398,10 +1460,12 @@ async function exportPlaylist(playlist) {
 async function importPlaylist() {
   const file = await appApi.openM3u();
   if (!file) return;
-  const paths = String(file.content || '')
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith('#'));
+  const paths = Array.isArray(file.paths) && file.paths.length
+    ? file.paths
+    : String(file.content || '')
+      .split(/\r?\n/)
+      .map((line) => line.trim().replace(/^\uFEFF/, ''))
+      .filter((line) => line && !line.startsWith('#'));
   if (!paths.length) {
     showToast('Nenhuma música encontrada na playlist.');
     return;
@@ -1411,9 +1475,17 @@ async function importPlaylist() {
   state.playlists.push(playlist);
   state.activePlaylist = playlist.id;
   await addPaths(paths);
+  const mobile = document.body.classList.contains('platform-mobile');
   const wanted = new Set(paths.map((item) => item.toLowerCase()));
+  const wantedNames = mobile
+    ? new Set(paths.map((item) => item.split(/[\\/]/).pop().toLowerCase()))
+    : new Set();
   playlist.tracks = state.tracks
-    .filter((track) => wanted.has(String(track.path).toLowerCase()))
+    .filter((track) => {
+      const trackPath = String(track.path || '').toLowerCase();
+      return wanted.has(trackPath)
+        || (mobile && wantedNames.has(trackPath.split(/[\\/]/).pop()));
+    })
     .map((track) => ({ ...track }));
   renderPlaylists();
   persistSoon();
@@ -1427,8 +1499,9 @@ function playIndex(index, { autoplay = true } = {}) {
   const remote = isRemoteTrack(track);
   if (remote && audioRouted) freshAudioElement();
   seeking = false;
+  errorStreak = 0;
   state.index = index;
-  state.selected = index;
+  clearSelection();
   state.cover = null;
   const saved = state.positions[trackKey(track)];
   pendingResume = !isRadioTrack(track) && saved && saved.t > 5 ? saved.t : 0;
@@ -1454,6 +1527,11 @@ function togglePlay() {
     return;
   }
   if (audio.paused) {
+    if (audio.volume === 0 && state.volume > 0 && !state.muted) {
+      stopFade();
+      fadingOut = false;
+      audio.volume = state.volume;
+    }
     if (!isRemoteTrack(currentTrack())) resumeAudioGraph();
     audio.play().catch(() => { /* o evento error trata */ });
   } else {
@@ -1509,6 +1587,11 @@ function onEnded() {
     persistSoon();
   }
   if (state.repeat === 'one') {
+    // O fade-out zerou o volume: restaura antes de repetir a mesma faixa.
+    stopFade();
+    fadingOut = false;
+    fadePending = false;
+    audio.volume = state.muted ? 0 : state.volume;
     audio.currentTime = 0;
     audio.play().catch(() => {});
     return;
@@ -1520,6 +1603,7 @@ function seekBy(seconds) {
   if (!currentTrack()) return;
   if (isRadioTrack(currentTrack())) return; // rádio ao vivo: sem busca
   const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+  if (!duration) return;
   audio.currentTime = Math.max(0, Math.min(duration, audio.currentTime + seconds));
 }
 
@@ -1604,8 +1688,18 @@ function stopSleepTimer() {
   updateSleepLabel();
 }
 
+function pauseYouTube() {
+  if (!yt.videoId || yt.fallback) return;
+  ytPost('pauseVideo');
+  yt.playing = false;
+  clearInterval(yt.tick);
+  yt.tick = null;
+  if (state.view === 'youtube') renderYtControls();
+}
+
 function onSleepEnd() {
   audio.pause();
+  pauseYouTube();
   stopSleepTimer();
   showToast('Temporizador concluído: reprodução pausada.');
 }
@@ -1644,7 +1738,9 @@ function moveSelected(delta) {
   const [moved] = state.tracks.splice(from, 1);
   state.tracks.splice(to, 0, moved);
   state.selected = to;
+  state.multi.clear();
   if (current) state.index = state.tracks.indexOf(current);
+  syncSelection();
   renderList();
   persistSoon();
 }
@@ -1733,6 +1829,7 @@ function playNext(index) {
   } else {
     state.tracks.unshift(moved);
   }
+  clearSelection();
   renderList();
   persistSoon();
   showToast('Toca em seguida.');
@@ -1792,6 +1889,7 @@ async function addPaths(paths) {
   const now = Date.now();
   tracks.forEach((track, position) => { track.addedAt = now + position; });
   state.tracks.push(...tracks);
+  clearSelection();
   renderAll();
   persistSoon();
   showToast(`${tracks.length} música(s) adicionada(s).`);
@@ -1803,9 +1901,16 @@ function removeTrack(index) {
   const wasCurrent = index === state.index;
   state.tracks.splice(index, 1);
   lastRemoval = wasCurrent ? null : { track: removed, index };
+  clearSelection();
   if (wasCurrent) {
+    stopFade();
+    fadingOut = false;
+    fadePending = false;
+    pendingResume = 0;
+    state.playing = false;
     audio.pause();
-    state.index = Math.min(index, state.tracks.length - 1);
+    audio.volume = state.volume;
+    state.index = state.tracks.length ? Math.min(index, state.tracks.length - 1) : -1;
     state.cover = null;
     const track = state.tracks[state.index] || null;
     if (track) {
@@ -1839,7 +1944,9 @@ function undoRemove() {
   const at = Math.max(0, Math.min(index, state.tracks.length));
   state.tracks.splice(at, 0, track);
   if (at <= state.index) state.index += 1;
+  clearSelection();
   state.selected = at;
+  syncSelection();
   renderAll();
   persistSoon();
   showToast('Remoção desfeita.');
@@ -1848,12 +1955,19 @@ function undoRemove() {
 function clearAll() {
   if (!state.tracks.length) return;
   if (!window.confirm('Limpar toda a fila de reprodução?')) return;
+  stopFade();
+  fadingOut = false;
+  fadePending = false;
+  pendingResume = 0;
+  state.playing = false;
   audio.pause();
+  audio.volume = state.volume;
   audio.removeAttribute('src');
   audio.load();
   state.tracks = [];
   state.index = -1;
-  state.selected = -1;
+  lastRemoval = null;
+  clearSelection();
   state.cover = null;
   renderAll();
   persist();
@@ -1940,7 +2054,7 @@ function setupMediaSession() {
   if (!('mediaSession' in navigator)) return;
   const handlers = {
     play: () => audio.play().catch(() => {}),
-    pause: () => audio.pause(),
+    pause: () => { audio.pause(); pauseYouTube(); },
     previoustrack: prev,
     nexttrack: () => next(),
     seekto: (details) => {
@@ -2104,6 +2218,10 @@ function editLyrics() {
   const save = el('button', 'btn primary', 'Salvar');
   save.type = 'button';
   save.addEventListener('click', async () => {
+    if (!appApi.saveLyrics) {
+      showToast('Edição de letra indisponível nesta plataforma.');
+      return;
+    }
     const ok = await appApi.saveLyrics({ path: track.path, text: area.value });
     if (!ok) {
       showToast('Não foi possível salvar a letra.');
@@ -2414,10 +2532,10 @@ function ytSeekBy(seconds) {
 }
 
 function ytFallback() {
-  if (yt.ready || yt.fallback) return;
-  yt.fallback = true;
+  if (yt.ready || yt.fallback || state.view !== 'youtube') return;
   const id = yt.videoId;
   if (!id) return;
+  yt.fallback = true;
   els.youtubeFrame.src = `https://www.youtube.com/embed/${id}?autoplay=1&rel=0`;
   if (els.youtubeControls) els.youtubeControls.classList.add('hidden');
   clearInterval(yt.tick);
@@ -2475,6 +2593,7 @@ function applyUpdateState(update) {
     'downloading': `Baixando… ${Math.round((update.progress || 0) * 100)}%`,
     'ready': 'Atualização baixada e pronta para instalar.',
     'installing': 'Instalando… o player vai fechar e abrir de novo.',
+    'unsupported': 'Atualizações automáticas disponíveis no Windows; baixe pelo GitHub.',
     'error': `Erro: ${update.error || 'falha desconhecida'}`,
   };
   els.updStatus.textContent = labels[status] || '';
@@ -2527,7 +2646,7 @@ async function openUpdates() {
   els.updAuto.checked = config.auto;
   applyUpdateState(await appApi.updateState());
   if (config.url && (!updateState
-    || ['idle', 'no-url', 'error', 'up-to-date'].includes(updateState.status))) {
+    || ['idle', 'no-url', 'error', 'up-to-date', 'unsupported'].includes(updateState.status))) {
     applyUpdateState(await appApi.checkUpdates());
   }
 }
@@ -2586,8 +2705,13 @@ function bindAudioEvents() {
     }
     showToast(`Não foi possível tocar "${track ? track.title : 'a faixa'}" (formato não suportado).`);
     errorStreak += 1;
+    const failedIndex = state.index;
+    const failedKey = trackKey(track);
     if (state.tracks.length > 1 && errorStreak < state.tracks.length) {
-      setTimeout(() => next(true), 700);
+      setTimeout(() => {
+        const cur = currentTrack();
+        if (state.index === failedIndex && cur && trackKey(cur) === failedKey) next(true);
+      }, 700);
     } else {
       state.playing = false;
       renderNowPlaying();
@@ -2643,6 +2767,7 @@ function bindEvents() {
         state.sortDir = 1;
       }
       syncSortButtons();
+      clearSelection();
       renderList();
       persistSoon();
     });
@@ -2661,10 +2786,7 @@ function bindEvents() {
   els.btnPlaylistRename.addEventListener('click', () => renamePlaylist(activePlaylist()));
   els.btnQueueToPlaylist.addEventListener('click', saveQueueAsPlaylist);
   els.btnSelRemove.addEventListener('click', removeSelected);
-  els.btnSelClear.addEventListener('click', () => {
-    state.multi.clear();
-    syncSelection();
-  });
+  els.btnSelClear.addEventListener('click', clearSelection);
 
   // podcasts
   els.btnPodcastMore.addEventListener('click', () => {
@@ -2837,9 +2959,11 @@ function bindEvents() {
     const typing = target instanceof Element
       && target.closest('input, textarea, select, [contenteditable]');
     if (event.key === 'Escape') {
-      if (els.updDialog.open) els.updDialog.close();
+      if (els.updDialog && els.updDialog.open) els.updDialog.close();
       return;
     }
+    // Com a janela de atualizações aberta, não acionar atalhos do player.
+    if (els.updDialog && els.updDialog.open) return;
     if (typing) return;
     switch (event.code) {
       case 'Space':
@@ -2894,6 +3018,8 @@ async function init() {
     .filter((track) => track && typeof track.path === 'string' && typeof track.url === 'string');
   state.index = Number.isInteger(settings.index) && settings.index >= 0
     && settings.index < state.tracks.length ? settings.index : (state.tracks.length ? 0 : -1);
+  // Rádios/streams não devem abrir conexão ao iniciar o app sem o usuário pedir.
+  if (state.index >= 0 && isRemoteTrack(state.tracks[state.index])) state.index = -1;
   state.volume = typeof settings.volume === 'number' ? settings.volume : 0.8;
   state.muted = Boolean(settings.muted);
   state.shuffle = Boolean(settings.shuffle);
@@ -2906,7 +3032,7 @@ async function init() {
   state.sortDir = settings.sortDir === -1 ? -1 : 1;
   state.eqPreset = typeof settings.eqPreset === 'string' ? settings.eqPreset : 'auto';
   state.eqCustom = Array.isArray(settings.eqCustom) && settings.eqCustom.length === 8
-    ? settings.eqCustom.map((value) => Number(value) || 0)
+    ? settings.eqCustom.map((value) => Math.max(-12, Math.min(12, Number(value) || 0)))
     : [0, 0, 0, 0, 0, 0, 0, 0];
   state.eqByGenre = settings.eqByGenre && typeof settings.eqByGenre === 'object'
     && !Array.isArray(settings.eqByGenre) ? settings.eqByGenre : {};
@@ -2972,13 +3098,22 @@ async function init() {
   renderAll();
   syncEqualizer();
 
-  appApi.onUpdateEvent(applyUpdateState);
-  appApi.onSystemThemeChanged((theme) => {
-    if (state.themeMode === 'system') applyTheme(theme, { persist: false });
-  });
-  appApi.onOpenPaths((paths) => addPaths(paths));
+  if (appApi.onUpdateEvent) appApi.onUpdateEvent(applyUpdateState);
+  if (appApi.onSystemThemeChanged) {
+    appApi.onSystemThemeChanged((theme) => {
+      if (state.themeMode === 'system') applyTheme(theme, { persist: false });
+    });
+  }
+  if (appApi.onOpenPaths) {
+    appApi.onOpenPaths((paths) => {
+      if (bootReady) addPaths(paths);
+      else pendingOpenPaths.push(...(paths || []));
+    });
+  }
   applyUpdateState(await appApi.updateState());
+  bootReady = true;
   window.__lumenReady = true;
+  if (pendingOpenPaths.length) addPaths(pendingOpenPaths.splice(0));
 }
 
 init().catch((error) => {

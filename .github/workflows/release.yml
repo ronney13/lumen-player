@@ -69,7 +69,13 @@ jobs:
       - name: Create update manifest
         run: |
           $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          ./tools/make_update_manifest.ps1 -BaseUrl "https://github.com/${{ github.repository }}/releases/latest/download" -Notes "Lumen Player v$v"
+          if ('${{ github.ref }}' -like 'refs/tags/v*') {
+            if ('${{ github.ref_name }}' -ne "v$v") { throw "Tag ${{ github.ref_name }} não corresponde à versão $v do package.json" }
+            $base = "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}"
+          } else {
+            $base = "https://github.com/${{ github.repository }}/releases/latest/download"
+          }
+          ./tools/make_update_manifest.ps1 -BaseUrl $base -Notes "Lumen Player v$v"
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
@@ -175,7 +181,14 @@ jobs:
         id: ver
         run: |
           VERSION=$(node -p "require('./package.json').version")
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            if [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+              echo "Tag $GITHUB_REF_NAME não corresponde à versão $VERSION do package.json" >&2
+              exit 1
+            fi
+          fi
           echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "tag=v$VERSION" >> $GITHUB_OUTPUT
 
       - name: List artifacts
         run: find dist -type f -maxdepth 3 | sort
@@ -183,7 +196,7 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.ver.outputs.version }}
+          tag_name: ${{ steps.ver.outputs.tag }}
           name: Lumen Player v${{ steps.ver.outputs.version }}
           generate_release_notes: true
           make_latest: true

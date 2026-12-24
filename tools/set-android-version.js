@@ -11,7 +11,10 @@ const [major = 0, minor = 0, patch = 0] = String(pkg.version)
   .split('-')[0]
   .split('.')
   .map((part) => parseInt(part, 10) || 0);
-const code = major * 10000 + minor * 100 + patch;
+if (minor >= 1000 || patch >= 1000) {
+  throw new Error('Versão fora do limite do versionCode Android (minor/patch < 1000).');
+}
+const code = major * 1000000 + minor * 1000 + patch;
 
 const gradlePath = path.join(root, 'mobile', 'android', 'app', 'build.gradle');
 let gradle = fs.readFileSync(gradlePath, 'utf8');

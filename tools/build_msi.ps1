@@ -20,15 +20,15 @@ python tools\make_installer_art.py
 if ($LASTEXITCODE -ne 0) { throw 'Falha ao gerar as imagens do instalador' }
 
 Write-Host '== 2/3 extensão de UI do WiX =='
-wix extension list 2>$null | Out-String | Write-Host
-if (-not ((wix extension list 2>$null) -match 'WixToolset\.UI\.wixext')) {
-    wix extension add WixToolset.UI.wixext 2>&1 | Out-String | Write-Host
+wix extension list -g 2>$null | Out-String | Write-Host
+if (-not ((wix extension list -g 2>$null) -match 'WixToolset\.UI\.wixext')) {
+    wix extension add -g WixToolset.UI.wixext/5.0.2 2>&1 | Out-String | Write-Host
 }
 
 Write-Host '== 3/3 compilando o MSI =='
 Push-Location build
 try {
-    wix build -ext WixToolset.UI.wixext -d "Version=$Version" installer.wxs `
+    wix build -ext WixToolset.UI.wixext/5.0.2 -d "Version=$Version" installer.wxs `
         -arch x64 -o "..\release\LumenPlayer-Setup-$Version.msi"
     if ($LASTEXITCODE -ne 0) { throw "wix build falhou (exit $LASTEXITCODE)" }
 } finally {

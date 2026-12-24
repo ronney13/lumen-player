@@ -66,9 +66,16 @@ function parseManifest(data, baseUrl) {
     if (!entry) continue;
     if (typeof entry === 'string') entry = { url: entry };
     if (!entry.url) continue;
+    let resolved;
+    try {
+      resolved = new URL(String(entry.url), baseUrl);
+    } catch {
+      continue;
+    }
+    if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') continue;
     installers[kind] = {
       kind,
-      url: new URL(String(entry.url), baseUrl).href,
+      url: resolved.href,
       sha256: String(entry.sha256 || '').toLowerCase(),
       size: Number(entry.size) || 0,
     };
@@ -88,8 +95,16 @@ function parseManifest(data, baseUrl) {
 function downloadFile(installer, destDir, job, onProgress) {
   return new Promise((resolve, reject) => {
     fs.mkdirSync(destDir, { recursive: true });
-    const urlName = decodeURIComponent(
-      new URL(installer.url).pathname.split('/').pop() || '');
+    let urlName = '';
+    try {
+      urlName = decodeURIComponent(
+        new URL(installer.url).pathname.split('/').pop() || '');
+    } catch {
+      urlName = '';
+    }
+    if (!/^[\w.-]+$/.test(urlName) || urlName === '.' || urlName === '..') {
+      urlName = '';
+    }
     const name = urlName || `LumenPlayer-Setup.${installer.kind}`;
     const target = path.join(destDir, name);
     const part = `${target}.part`;
@@ -140,10 +155,13 @@ function downloadFile(installer, destDir, job, onProgress) {
         return;
       }
       const total = installer.size || Number(response.headers['content-length']) || 0;
+      out.on('drain', () => {
+        if (!job.aborted) response.resume();
+      });
       response.on('data', (chunk) => {
         if (job.aborted) return;
         armStall();
-        out.write(chunk);
+        if (!out.write(chunk)) response.pause();
         hash.update(chunk);
         done += chunk.length;
         onProgress(done, total);
@@ -263,6 +281,11 @@ function createUpdater({ currentVersion, userDataDir, getUpdateUrl, send }) {
   }
 
   async function check(urlOverride) {
+    // O manifesto publica instaladores Windows; em Linux/macOS o update é manual.
+    if (process.platform !== 'win32') {
+      emit({ status: 'unsupported', info: null, error: null });
+      return snapshot();
+    }
     const url = String(urlOverride || getUrl()).trim();
     if (!url) {
       emit({ status: 'no-url', info: null, error: null });
@@ -277,13 +300,13 @@ function createUpdater({ currentVersion, userDataDir, getUpdateUrl, send }) {
         emit({ status: 'up-to-date', info: null, error: null });
       }
     } catch (error) {
-      emit({ status: 'error', error: String(error.message || error) });
+      emit({ status: 'error', info: null, error: String(error.message || error) });
     }
     return snapshot();
   }
 
   async function download() {
-    if (downloadJob || !state.info) return snapshot();
+    if (process.platform !== 'win32' || downloadJob || !state.info) return snapshot();
     const kind = await detectInstallerKind();
     const installer = state.info.installers[kind]
       || state.info.installers.exe
@@ -344,6 +367,7 @@ function createUpdater({ currentVersion, userDataDir, getUpdateUrl, send }) {
   }
 
   async function install() {
+    if (process.platform !== 'win32') return snapshot();
     if (!state.downloaded || !fs.existsSync(state.downloaded)) {
       emit({ status: 'error', error: 'Instalador não encontrado no disco.' });
       return snapshot();

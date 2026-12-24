@@ -7,7 +7,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
 const { createStore } = require('./store');
-const { createUpdater, AUDIO_EXTENSIONS } = require('./updater');
+const { createUpdater, AUDIO_EXTENSIONS, isNewer, parseManifest } = require('./updater');
 
 const APP_NAME = 'Lumen Player';
 const SMOKE_TEST = process.argv.includes('--smoke-test');
@@ -31,15 +31,29 @@ if (SMOKE_TEST) {
 
 let mainWindow = null;
 let updater = null;
+let webReady = false;
 const openPaths = [];
 let store = null;
 const coverCache = new Map();
 const COVER_CACHE_MAX = 80;
 const lyricsCache = new Map();
+const SETTINGS_KEYS = [
+  'playlist', 'index', 'volume', 'muted', 'shuffle', 'repeat', 'speed',
+  'history', 'positions', 'theme', 'themeMode', 'sortBy', 'sortDir', 'accent',
+  'eqPreset', 'eqCustom', 'eqByGenre', 'blur', 'fade', 'favorites',
+  'radioFavorites', 'playlists',
+];
 
 // ------------------------------------------------------------- utilidades
 function isAudioFile(filePath) {
   return AUDIO_EXTENSIONS.includes(path.extname(filePath).toLowerCase().slice(1));
+}
+
+// Nunca devolve o próprio arquivo de áudio (ex.: arquivo sem extensão).
+function lrcPathFor(filePath) {
+  return /\.([^.\\/]+)$/.test(filePath)
+    ? filePath.replace(/\.[^.\\/]+$/, '.lrc')
+    : `${filePath}.lrc`;
 }
 
 async function scanFolder(folder) {
@@ -204,16 +218,31 @@ function createWindow() {
   });
 
   mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+  mainWindow.webContents.once('did-finish-load', () => {
+    webReady = true;
+    if (openPaths.length) mainWindow.webContents.send('app:open-paths', openPaths.splice(0));
+  });
   mainWindow.once('ready-to-show', () => {
     if (SMOKE_TEST) return;
     mainWindow.show();
-    if (openPaths.length) mainWindow.webContents.send('app:open-paths', openPaths);
   });
   mainWindow.on('closed', () => {
     mainWindow = null;
+    webReady = false;
   });
 
   if (SMOKE_TEST) runSmokeTest();
+}
+
+// Só envia caminhos depois que o renderer terminou de carregar; caso contrário
+// acumula para não perder arquivos abertos por "Abrir com" / segunda instância.
+function sendOpenPaths(paths) {
+  if (!paths || !paths.length) return;
+  if (mainWindow && !mainWindow.isDestroyed() && webReady) {
+    mainWindow.webContents.send('app:open-paths', paths);
+  } else {
+    openPaths.push(...paths);
+  }
 }
 
 function collectCliPaths() {
@@ -277,7 +306,20 @@ function registerIpc() {
     if (result.canceled || !result.filePaths.length) return null;
     const filePath = result.filePaths[0];
     const content = await fsp.readFile(filePath, 'latin1');
-    return { path: filePath, content };
+    const dir = path.dirname(filePath);
+    const lines = content.split(/\r?\n/)
+      .map((line) => line.trim().replace(/^\uFEFF/, ''))
+      .filter((line) => line && !line.startsWith('#'));
+    // Caminhos relativos em M3U são resolvidos em relação à pasta do arquivo.
+    const paths = lines.map((line) => {
+      if (/^([a-zA-Z]:[\\/]|\\\\|\/)/.test(line) || /^https?:\/\//i.test(line)) return line;
+      try {
+        return path.resolve(dir, line);
+      } catch {
+        return line;
+      }
+    });
+    return { path: filePath, content, paths };
   });
 
   ipcMain.handle('library:expand', (_event, paths) => expandPaths(paths));
@@ -294,7 +336,7 @@ function registerIpc() {
 
     // 1) letra sincronizada ao lado do arquivo (.lrc)
     try {
-      const lrcPath = filePath.replace(/\.[^.]+$/, '.lrc');
+      const lrcPath = lrcPathFor(filePath);
       if (fs.existsSync(lrcPath)) {
         result = { text: await fsp.readFile(lrcPath, 'utf8'), source: 'lrc' };
       }
@@ -363,7 +405,7 @@ function registerIpc() {
   ipcMain.handle('library:save-lyrics', async (_event, payload) => {
     const filePath = payload && typeof payload.path === 'string' ? payload.path : '';
     if (!filePath || !fs.existsSync(filePath)) return false;
-    const lrcPath = filePath.replace(/\.[^.]+$/, '.lrc');
+    const lrcPath = lrcPathFor(filePath);
     try {
       await fsp.writeFile(lrcPath, String((payload && payload.text) || ''), 'utf8');
       lyricsCache.delete(filePath);
@@ -375,9 +417,8 @@ function registerIpc() {
 
   ipcMain.handle('settings:load', () => store.all());
   ipcMain.handle('settings:save', (_event, data) => {
-    const allowed = ['playlist', 'index', 'volume', 'muted', 'shuffle', 'repeat', 'speed', 'history', 'positions', 'theme', 'themeMode', 'sortBy', 'sortDir', 'accent', 'eqPreset', 'eqCustom', 'eqByGenre', 'blur', 'fade', 'favorites', 'radioFavorites', 'playlists'];
     const patch = {};
-    for (const key of allowed) {
+    for (const key of SETTINGS_KEYS) {
       if (data && Object.prototype.hasOwnProperty.call(data, key)) patch[key] = data[key];
     }
     store.setMany(patch);
@@ -399,6 +440,7 @@ function registerIpc() {
   ipcMain.handle('window:mini', (_event, enabled) => {
     if (!mainWindow || mainWindow.isDestroyed()) return false;
     const mini = Boolean(enabled);
+    if (mainWindow.isMaximized()) mainWindow.unmaximize();
     mainWindow.setResizable(!mini);
     mainWindow.setAlwaysOnTop(mini, 'floating');
     if (mini) {
@@ -435,9 +477,16 @@ function registerIpc() {
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
         return { ok: false, error: 'Arquivo de backup inválido.' };
       }
-      store.setMany(parsed);
+      // Restaura apenas chaves conhecidas: um backup adulterado não pode
+      // alterar a URL de atualizações nem ativar a instalação automática.
+      const patch = {};
+      for (const key of SETTINGS_KEYS) {
+        if (Object.prototype.hasOwnProperty.call(parsed, key)) patch[key] = parsed[key];
+      }
+      store.setMany(patch);
       store.save();
-      return { ok: true, keys: Object.keys(parsed).length };
+      if (patch.theme) applyThemeToWindow(patch.theme);
+      return { ok: true, keys: Object.keys(patch).length };
     } catch (error) {
       return { ok: false, error: String(error.message || error) };
     }
@@ -631,6 +680,106 @@ function runSmokeTest() {
       console.log('SMOKE_CANPLAY ' + JSON.stringify(result.canPlay));
       console.log('SMOKE_PLAYBACK ' + JSON.stringify(result.playback));
       console.log('SMOKE_PODCAST ' + JSON.stringify(result.podcast));
+
+      const logic = await mainWindow.webContents.executeJavaScript(`(() => {
+        const saved = {
+          tracks: state.tracks, index: state.index, selected: state.selected,
+          multi: new Set(state.multi), playing: state.playing, repeat: state.repeat,
+          query: state.query, libFilter: state.libFilter, volume: state.volume,
+          muted: state.muted, eqPreset: state.eqPreset,
+        };
+        const results = {};
+        const mk = (name) => ({
+          path: name, url: ${JSON.stringify(wavUrl)}, title: name, duration: 2,
+        });
+        try {
+          state.tracks = [mk('a.mp3'), mk('b.mp3'), mk('c.mp3')];
+          state.index = 2;
+          state.selected = -1;
+          state.multi.clear();
+
+          // Histórico (índice -1) nunca pode entrar na seleção nem apagar a fila.
+          selectTrack(-1);
+          results.historySafe = state.multi.size === 0
+            && state.selected === -1 && state.tracks.length === 3;
+
+          // Remoção em lote: escolhe a faixa correta após a atual removida.
+          selectTrack(0);
+          selectTrack(2, { range: true });
+          state.multi.delete(1);
+          state.selected = 2;
+          removeSelected();
+          results.batchRemoval = state.tracks.length === 1
+            && state.tracks[0].path === 'b.mp3'
+            && state.index === 0 && state.multi.size === 0;
+
+          // Desfazer remoção individual preserva o índice da faixa atual.
+          state.tracks = [mk('a.mp3'), mk('b.mp3'), mk('c.mp3')];
+          state.index = 2;
+          state.multi.clear();
+          removeTrack(1);
+          const afterRemove = state.tracks.length === 2 && state.index === 1;
+          undoRemove();
+          results.undoRemove = afterRemove && state.tracks.length === 3
+            && state.tracks[1].path === 'b.mp3' && state.index === 2;
+
+          // Tocar uma faixa limpa a seleção múltipla residual.
+          selectTrack(0);
+          selectTrack(1, { toggle: true });
+          const hadMulti = state.multi.size === 2;
+          playIndex(1, { autoplay: false });
+          results.playClearsSelection = hadMulti && state.multi.size === 0;
+
+          // Extração de links e letras sincronizadas.
+          results.youtube = youTubeId('https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=1') === 'dQw4w9WgXcQ'
+            && youTubeId('https://youtu.be/dQw4w9WgXcQ') === 'dQw4w9WgXcQ'
+            && youTubeId('invalido') === '';
+          const lyrics = parseLyricsText('[00:12.50] Linha B\\n[00:01.00] Linha A');
+          results.lyrics = lyrics.synced && lyrics.lines.length === 2
+            && lyrics.lines[0].time === 1 && lyrics.lines[0].text === 'Linha A';
+
+          // Repetir a mesma faixa restaura o volume zerado pelo fade-out.
+          state.repeat = 'one';
+          state.tracks = [mk('loop.wav')];
+          state.index = 0;
+          audio.volume = 0;
+          onEnded();
+          results.repeatVolume = audio.volume === state.volume;
+        } finally {
+          Object.assign(state, saved);
+          state.multi = new Set(saved.multi);
+          clearTimeout(saveTimer);
+          saveTimer = null;
+          stopFade();
+          audio.pause();
+          audio.volume = state.volume;
+          audio.removeAttribute('src');
+          audio.load();
+          renderAll();
+        }
+        results.ok = Object.values(results).every(Boolean);
+        return results;
+      })()`);
+      console.log('SMOKE_LOGIC ' + JSON.stringify(logic));
+
+      const parsedManifest = parseManifest({
+        version: '99.0.0',
+        installers: {
+          exe: { url: 'https://example.com/setup.exe', sha256: 'a'.repeat(64) },
+          msi: { url: 'file:///C:/evil.msi', sha256: 'b'.repeat(64) },
+        },
+      }, 'https://example.com/update.json');
+      const manifestOk = parsedManifest.version === '99.0.0'
+        && Boolean(parsedManifest.installers.exe)
+        && !parsedManifest.installers.msi
+        && isNewer('99.0.0', app.getVersion())
+        && !isNewer(app.getVersion(), '99.0.0');
+      console.log('SMOKE_MANIFEST ' + JSON.stringify({ ok: manifestOk }));
+
+      const lrcOk = lrcPathFor('C:\\Musicas\\faixa') === 'C:\\Musicas\\faixa.lrc'
+        && lrcPathFor('C:\\Musicas\\faixa.mp3') === 'C:\\Musicas\\faixa.lrc';
+      console.log('SMOKE_LRC ' + JSON.stringify({ ok: lrcOk }));
+
       const tracks = await readMetadata([wav]);
       console.log('SMOKE_METADATA ' + JSON.stringify(tracks));
 
@@ -655,7 +804,8 @@ function runSmokeTest() {
       }
 
       const ok = result.hasApi && result.hasUi && result.ready
-        && result.playback.ok && result.podcast.ok && tracks.length === 1 && updateOk;
+        && result.playback.ok && result.podcast.ok && logic.ok && manifestOk && lrcOk
+        && tracks.length === 1 && updateOk;
       finish(ok ? 0 : 1, ok ? 'SMOKE_OK' : 'SMOKE_FAILED');
     } catch (error) {
       finish(1, 'SMOKE_ERROR ' + error.stack);
@@ -674,11 +824,7 @@ app.on('open-file', (event, filePath) => {
   } catch {
     return;
   }
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('app:open-paths', [target]);
-  } else {
-    openPaths.push(target);
-  }
+  sendOpenPaths([target]);
 });
 
 const gotLock = app.requestSingleInstanceLock();
@@ -693,7 +839,7 @@ if (!gotLock) {
       .slice(1)
       .filter((arg) => !arg.startsWith('-') && fs.existsSync(arg) && isAudioFile(arg))
       .map((arg) => path.resolve(arg));
-    if (paths.length) mainWindow.webContents.send('app:open-paths', paths);
+    sendOpenPaths(paths);
   });
 
   app.whenReady().then(() => {

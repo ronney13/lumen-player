@@ -13,7 +13,6 @@ jobs:
   build-android:
     runs-on: ubuntu-latest
     env:
-      LUMEN_KEYSTORE_PATH: ${{ github.workspace }}/lumen-release.p12
       LUMEN_KEYSTORE_PASSWORD: ${{ secrets.LUMEN_KEYSTORE_PASSWORD }}
       LUMEN_KEY_PASSWORD: ${{ secrets.LUMEN_KEY_PASSWORD }}
       LUMEN_KEY_ALIAS: lumen
@@ -52,7 +51,8 @@ jobs:
           LUMEN_KEYSTORE_BASE64: ${{ secrets.LUMEN_KEYSTORE_BASE64 }}
         run: |
           if [ -n "$LUMEN_KEYSTORE_BASE64" ]; then
-            echo "$LUMEN_KEYSTORE_BASE64" | base64 -d > "$LUMEN_KEYSTORE_PATH"
+            echo "LUMEN_KEYSTORE_PATH=$GITHUB_WORKSPACE/lumen-release.p12" >> "$GITHUB_ENV"
+            echo "$LUMEN_KEYSTORE_BASE64" | base64 -d > "$GITHUB_WORKSPACE/lumen-release.p12"
           else
             echo "Sem keystore configurado; o build de release usará a assinatura de debug."
           fi
@@ -65,7 +65,7 @@ jobs:
 
       - name: Clean keystore
         if: always()
-        run: rm -f "$LUMEN_KEYSTORE_PATH"
+        run: rm -f "$GITHUB_WORKSPACE/lumen-release.p12"
 
       - name: Upload Android artifacts
         uses: actions/upload-artifact@v4
