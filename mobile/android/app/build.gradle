@@ -30,7 +30,11 @@ android {
     buildTypes {
         release {
             def keystorePath = System.getenv("LUMEN_KEYSTORE_PATH")
-            signingConfig (keystorePath && file(keystorePath).exists()) ? signingConfigs.release : signingConfigs.debug
+            if (keystorePath && file(keystorePath).exists()) {
+                signingConfig signingConfigs.release
+            } else {
+                signingConfig signingConfigs.debug
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
